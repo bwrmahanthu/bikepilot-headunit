@@ -375,6 +375,36 @@
                         android:textColor="@color/bike_text_muted"
                         android:textSize="9.5sp" />
                 </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="7dp"
+                    android:layout_marginBottom="6dp"
+                    android:background="@color/bike_divider" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Big Turn-by-Turn Banner"
+                        android:textColor="@color/bike_text_secondary"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_big_nav_banner"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:thumb="@drawable/bike_switch_thumb"
+                        android:track="@drawable/bike_switch_track" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
