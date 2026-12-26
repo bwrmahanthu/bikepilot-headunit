@@ -164,20 +164,22 @@ object BikeCalculations {
         baselineKmL: Float,
         cmdLambda: Float? = null,
         stftPct: Float? = null,
-        ltftPct: Float? = null
+        ltftPct: Float? = null,
+        correctionFactor: Float = 1.0f
     ): Float {
+        val corr = if (correctionFactor.isFinite()) correctionFactor.coerceIn(0.6f, 1.5f) else 1.0f
         if (mafGps.isFinite() && mafGps > 0.08f) {
             val effLambda = (cmdLambda ?: 1.0f).let { if (it.isFinite()) it.coerceIn(0.70f, 1.35f) else 1.0f }
             val totalTrimPct = ((stftPct ?: 0f) + (ltftPct ?: 0f)).let { if (it.isFinite()) it.coerceIn(-30f, 35f) else 0f }
             val trimMultiplier = 1f + (totalTrimPct / 100f)
             val fuelGramsPerSec = (mafGps / (STOICH_AIR_FUEL_GASOLINE * effLambda)) * trimMultiplier
-            return ((fuelGramsPerSec * 3600f) / GASOLINE_GRAMS_PER_LITER).coerceIn(0f, 25f)
+            return (((fuelGramsPerSec * 3600f) / GASOLINE_GRAMS_PER_LITER) * corr).coerceIn(0f, 25f)
         }
         // Fallback when MAF is missing: throttle-based estimate while moving, small idle burn when stopped.
         val safeBaseline = if (baselineKmL.isFinite() && baselineKmL > 0f) baselineKmL else 28.0f
-        if (speedKmh < 2.0f) return 0.35f
+        if (speedKmh < 2.0f) return (0.35f * corr).coerceIn(0f, 25f)
         val estKmL = estimateFuelKmL(speedKmh, 0f, throttlePct, safeBaseline)
-        return if (estKmL > 0.5f) (speedKmh / estKmL).coerceIn(0f, 25f) else 0.35f
+        return if (estKmL > 0.5f) ((speedKmh / estKmL) * corr).coerceIn(0f, 25f) else (0.35f * corr).coerceIn(0f, 25f)
     }
 
     /**

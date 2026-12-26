@@ -3629,6 +3629,62 @@ class Settings(private val context: Context) {
         get() = prefs.getFloat("bike-fuel-ema-kml", 0.0f)
         set(value) { prefs.edit().putFloat("bike-fuel-ema-kml", value).apply() }
 
+    var bikeFuelCorrectionFactor: Float
+        get() = prefs.getFloat("bike-fuel-correction-factor", 1.0f).coerceIn(0.6f, 1.5f)
+        set(value) { prefs.edit().putFloat("bike-fuel-correction-factor", value.coerceIn(0.6f, 1.5f)).apply() }
+
+    var bikeFuelPricePerL: Float
+        get() = prefs.getFloat("bike-fuel-price-per-l", 100.0f).coerceIn(1f, 500f)
+        set(value) { prefs.edit().putFloat("bike-fuel-price-per-l", value.coerceIn(1f, 500f)).apply() }
+
+    var bikeBest0to60Sec: Float
+        get() = prefs.getFloat("bike-best-0-60-s", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-best-0-60-s", value).apply() }
+
+    var bikeBest0to100Sec: Float
+        get() = prefs.getFloat("bike-best-0-100-s", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-best-0-100-s", value).apply() }
+
+    var bikeBest40to80Sec: Float
+        get() = prefs.getFloat("bike-best-40-80-s", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-best-40-80-s", value).apply() }
+
+    var bikePeakLeanLeftDeg: Float
+        get() = prefs.getFloat("bike-peak-lean-l", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-peak-lean-l", value).apply() }
+
+    var bikePeakLeanRightDeg: Float
+        get() = prefs.getFloat("bike-peak-lean-r", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-peak-lean-r", value).apply() }
+
+    var bikeImuCalibRollRad: Float
+        get() = prefs.getFloat("bike-imu-calib-roll", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-imu-calib-roll", value).apply() }
+
+    var bikeImuCalibPitchRad: Float
+        get() = prefs.getFloat("bike-imu-calib-pitch", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-imu-calib-pitch", value).apply() }
+
+    var bikeRideHistoryJson: String
+        get() = prefs.getString("bike-ride-history-json", "[]") ?: "[]"
+        set(value) { prefs.edit().putString("bike-ride-history-json", value).apply() }
+
+    var bikeServiceLastOdoCsv: String
+        get() = prefs.getString("bike-service-last-odo-csv", "") ?: ""
+        set(value) { prefs.edit().putString("bike-service-last-odo-csv", value).apply() }
+
+    var bikeShiftAlertEnabled: Boolean
+        get() = prefs.getBoolean("bike-shift-alert-enabled", true)
+        set(value) { prefs.edit().putBoolean("bike-shift-alert-enabled", value).apply() }
+
+    var bikeAutoReconnectObd: Boolean
+        get() = prefs.getBoolean("bike-auto-reconnect-obd", true)
+        set(value) { prefs.edit().putBoolean("bike-auto-reconnect-obd", value).apply() }
+
+    var bikePollOnlyEnabledPids: Boolean
+        get() = prefs.getBoolean("bike-poll-only-enabled-pids", true)
+        set(value) { prefs.edit().putBoolean("bike-poll-only-enabled-pids", value).apply() }
+
     var bikeAdvancedClusterPidsCsv: String
         get() = prefs.getString("bike-adv-cluster-pids", "__ALL__") ?: "__ALL__"
         set(value) { prefs.edit().putString("bike-adv-cluster-pids", value).apply() }

@@ -8,11 +8,19 @@
     android:keepScreenOn="true"
     android:orientation="vertical">
 
+    <!-- Peripheral-vision Shift / Over-Temp / Low-Voltage Edge Strip (3dp) -->
+    <View
+        android:id="@+id/view_shift_alert_bar"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:background="@android:color/transparent"
+        android:visibility="invisible" />
+
     <!-- Minimal Top Status Bar (30dp) -->
     <LinearLayout
         android:id="@+id/bike_top_bar"
         android:layout_width="match_parent"
-        android:layout_height="30dp"
+        android:layout_height="29dp"
         android:background="@color/bike_topbar_bg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -67,6 +75,24 @@
             android:layout_width="0dp"
             android:layout_height="1dp"
             android:layout_weight="1" />
+
+        <!-- Compact Warm-Up Readiness Pill (shown only when engine is running) -->
+        <TextView
+            android:id="@+id/tv_top_warmup_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="20dp"
+            android:layout_marginRight="6dp"
+            android:background="@drawable/bike_pill_bg"
+            android:tag="bg_pill"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingLeft="7dp"
+            android:paddingRight="7dp"
+            android:text="READY"
+            android:textColor="@color/bike_connected_green"
+            android:textSize="9sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
         <!-- Right: Icon-only OBD-II + AA status + Phone Battery % -->
         <LinearLayout

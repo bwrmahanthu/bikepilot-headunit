@@ -1348,5 +1348,169 @@
                 android:textSize="9sp"
                 android:textStyle="bold" />
         </LinearLayout>
+
+        <!-- Full-width Smart Features & Maintenance Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bike_card_bg"
+            android:orientation="vertical"
+            android:padding="10dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="SMART FEATURES, FUEL CALIBRATION &amp; MAINTENANCE"
+                android:textColor="@color/bike_text_primary"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
+                android:background="@color/bike_divider" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switch_shift_alert"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Shift / Temp / Volt Alerts"
+                    android:textColor="@color/bike_text_secondary"
+                    android:textSize="10sp"
+                    android:thumb="@drawable/bike_switch_thumb"
+                    app:switchPadding="6dp"
+                    app:thumbTint="@color/bike_switch_thumb_tint"
+                    app:track="@drawable/bike_switch_track"
+                    app:trackTint="@color/bike_switch_track_tint" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switch_auto_reconnect_obd"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="10dp"
+                    android:layout_weight="1"
+                    android:text="Auto-Reconnect OBD"
+                    android:textColor="@color/bike_text_secondary"
+                    android:textSize="10sp"
+                    android:thumb="@drawable/bike_switch_thumb"
+                    app:switchPadding="6dp"
+                    app:thumbTint="@color/bike_switch_thumb_tint"
+                    app:track="@drawable/bike_switch_track"
+                    app:trackTint="@color/bike_switch_track_tint" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switch_poll_enabled_only"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="10dp"
+                    android:layout_weight="1"
+                    android:text="Poll Enabled PIDs Only"
+                    android:textColor="@color/bike_text_secondary"
+                    android:textSize="10sp"
+                    android:thumb="@drawable/bike_switch_thumb"
+                    app:switchPadding="6dp"
+                    app:thumbTint="@color/bike_switch_thumb_tint"
+                    app:track="@drawable/bike_switch_track"
+                    app:trackTint="@color/bike_switch_track_tint" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btn_fillup_calibrate"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="4dp"
+                    android:layout_weight="1.1"
+                    android:background="@drawable/bike_btn_primary"
+                    android:tag="bg_btn_primary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="Full Tank Fill-Up"
+                    android:textColor="#000000"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btn_service_tracker"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginLeft="2dp"
+                    android:layout_marginRight="2dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bike_btn_secondary"
+                    android:tag="bg_btn_secondary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="Service Tracker"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btn_ride_history"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginLeft="2dp"
+                    android:layout_marginRight="2dp"
+                    android:layout_weight="0.95"
+                    android:background="@drawable/bike_btn_secondary"
+                    android:tag="bg_btn_secondary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="Ride History"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btn_reset_accel_bests"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginLeft="4dp"
+                    android:layout_weight="0.95"
+                    android:background="@drawable/bike_btn_secondary"
+                    android:tag="bg_btn_secondary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="Reset Timers"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tv_fuel_cal_status"
+                android:layout_width="match_parent"
+                android:layout_height="24dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bike_pill_bg"
+                android:tag="bg_pill"
+                android:fontFeatureSettings="tnum"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="Fuel Calibration Factor: 1.00× · Fuel Used: 0.00 L"
+                android:textColor="@color/bike_text_secondary"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

@@ -59,10 +59,16 @@ import com.andrerinas.openheadunit.bike.model.BikeTelemetry
 import com.andrerinas.openheadunit.bike.model.DtcCode
 import com.andrerinas.openheadunit.bike.model.DtcSeverity
 import com.andrerinas.openheadunit.bike.model.FuelUnit
+import com.andrerinas.openheadunit.bike.model.HealthSeverity
 import com.andrerinas.openheadunit.bike.model.ObdConnectionState
 import com.andrerinas.openheadunit.bike.model.RawPidEntry
+import com.andrerinas.openheadunit.bike.model.ShiftAlertLevel
 import com.andrerinas.openheadunit.bike.model.SpeedUnit
 import com.andrerinas.openheadunit.bike.model.TempUnit
+import com.andrerinas.openheadunit.bike.model.WarmUpStage
+import com.andrerinas.openheadunit.bike.obd.BikeSensorTracker
+import java.text.SimpleDateFormat
+import java.util.Date
 import com.andrerinas.openheadunit.bike.model.VehicleProfile
 import com.andrerinas.openheadunit.bike.model.VehicleType
 import com.andrerinas.openheadunit.bike.obd.BikeTelemetryRepository
@@ -209,6 +215,24 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var tvTempValue: TextView
     private lateinit var tvFuelValue: TextView
     private lateinit var tvRangeValue: TextView
+    private lateinit var viewShiftAlertBar: View
+    private lateinit var tvTopWarmupPill: TextView
+    private lateinit var sensorTracker: BikeSensorTracker
+    private lateinit var tvAdvHealthTitle: TextView
+    private lateinit var tvAdvHealthDetail: TextView
+    private lateinit var tvAdvElevSlope: TextView
+    private lateinit var tvPerf060: TextView
+    private lateinit var tvPerf0100: TextView
+    private lateinit var tvPerf4080: TextView
+    private lateinit var tvPerfElev: TextView
+    private lateinit var tvPerfLean: TextView
+    private lateinit var tvDiagHealthVerdict: TextView
+    private lateinit var tvDiagFreezeFrame: TextView
+    private lateinit var switchShiftAlert: SwitchCompat
+    private lateinit var switchAutoReconnectObd: SwitchCompat
+    private lateinit var switchPollEnabledOnly: SwitchCompat
+    private lateinit var tvFuelCalStatus: TextView
+    private var lastAlertLevel: ShiftAlertLevel = ShiftAlertLevel.NONE
 
     // Cached rendered strings to avoid redundant measure/layout passes at 15 Hz
     private var lastSpeedStr: String = ""
@@ -366,6 +390,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         telemetryRepo = component.bikeTelemetryRepository
         currentProfile = telemetryRepo.profile.value
         themeHelper = BikeThemeHelper(this)
+        sensorTracker = BikeSensorTracker(this, settings)
 
         bindViews()
         setupDisplayCutoutInsets()
@@ -407,6 +432,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         super.onStart()
         AapService.embeddedProjectionHostActive = true
         projectionController.onStart()
+        sensorTracker.start()
         clockHandler.removeCallbacks(clockRunnable)
         clockHandler.post(clockRunnable)
     }
@@ -421,6 +447,7 @@ class BikeDashboardActivity : SurfaceActivity() {
 
     override fun onStop() {
         clockHandler.removeCallbacks(clockRunnable)
+        sensorTracker.stop()
         telemetryRepo.flushPersistentStats()
         projectionController.onStop()
         super.onStop()
@@ -677,6 +704,22 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvExportStatus = findViewById(R.id.tv_export_status)
         gearLearnButtonsRow = findViewById(R.id.gear_learn_buttons_row)
         tvGearCalPreview = findViewById(R.id.tv_gear_cal_preview)
+        viewShiftAlertBar = findViewById(R.id.view_shift_alert_bar)
+        tvTopWarmupPill = findViewById(R.id.tv_top_warmup_pill)
+        tvAdvHealthTitle = findViewById(R.id.tv_adv_health_title)
+        tvAdvHealthDetail = findViewById(R.id.tv_adv_health_detail)
+        tvAdvElevSlope = findViewById(R.id.tv_adv_elev_slope)
+        tvPerf060 = findViewById(R.id.tv_perf_0_60)
+        tvPerf0100 = findViewById(R.id.tv_perf_0_100)
+        tvPerf4080 = findViewById(R.id.tv_perf_40_80)
+        tvPerfElev = findViewById(R.id.tv_perf_elev)
+        tvPerfLean = findViewById(R.id.tv_perf_lean)
+        tvDiagHealthVerdict = findViewById(R.id.tv_diag_health_verdict)
+        tvDiagFreezeFrame = findViewById(R.id.tv_diag_freeze_frame)
+        switchShiftAlert = findViewById(R.id.switch_shift_alert)
+        switchAutoReconnectObd = findViewById(R.id.switch_auto_reconnect_obd)
+        switchPollEnabledOnly = findViewById(R.id.switch_poll_enabled_only)
+        tvFuelCalStatus = findViewById(R.id.tv_fuel_cal_status)
     }
 
     private fun setupDisplayCutoutInsets() {
@@ -901,6 +944,13 @@ class BikeDashboardActivity : SurfaceActivity() {
             telemetryRepo.resetTrip()
             Toast.makeText(this, "Trip reset", Toast.LENGTH_SHORT).show()
         }
+        findViewById<View>(R.id.btn_imu_calibrate).setOnClickListener {
+            sensorTracker.calibrateZero()
+            Toast.makeText(this, "Lean angle zeroed to current upright position", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<View>(R.id.btn_telem_history).setOnClickListener {
+            showRideHistoryDialog()
+        }
     }
 
     private fun configureTelemetryCharts(profile: VehicleProfile) {
@@ -954,6 +1004,132 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
     }
 
+    private fun updateFuelCalStatus() {
+        val factor = settings.bikeFuelCorrectionFactor
+        val fuel = latestTelemetry.tripFuelUsedL
+        tvFuelCalStatus.text = String.format(
+            Locale.US,
+            "Fuel Correction: %.2f× · Tank Used: %.2f L · 0–60 Best: %s",
+            factor,
+            fuel,
+            if (latestTelemetry.best0to60Sec > 0f) String.format(Locale.US, "%.1fs", latestTelemetry.best0to60Sec) else "--"
+        )
+    }
+
+    private fun showFillUpDialog() {
+        val input = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            hint = "Liters pumped (e.g. 9.4)"
+            setTextColor(themeHelper.textPrimary(isLightMode))
+            setHintTextColor(themeHelper.textMuted(isLightMode))
+            val pad = (16f * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        val est = String.format(Locale.US, "%.2f L", latestTelemetry.tripFuelUsedL)
+        AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
+            .setTitle("Full Tank Fill-Up Calibration")
+            .setMessage("OBD estimated $est used since last reset. Enter actual liters pumped to calibrate exact km/L:")
+            .setView(input)
+            .setNegativeButton(R.string.bike_cancel, null)
+            .setPositiveButton("Calibrate & Reset") { _, _ ->
+                val liters = input.text.toString().toFloatOrNull() ?: return@setPositiveButton
+                val newF = telemetryRepo.recordFullTankFillUp(liters)
+                if (newF != null) {
+                    updateFuelCalStatus()
+                    Toast.makeText(this, String.format(Locale.US, "Calibrated! Factor: %.2f×", newF), Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this, "Enter a valid amount (0.5–40 L)", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .show()
+    }
+
+    private fun showServiceTrackerDialog() {
+        val statuses = telemetryRepo.getServiceStatuses()
+        val lines = statuses.map { s ->
+            val rem = s.remainingKm.toInt()
+            val badge = when {
+                s.overdue -> "OVERDUE by ${-rem} km"
+                s.dueSoon -> "DUE SOON ($rem km left)"
+                else -> "$rem km left"
+            }
+            "${s.spec.label} (${s.spec.intervalKm} km) — $badge"
+        }.toTypedArray()
+        AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
+            .setTitle("Service Tracker (ODO ${latestTelemetry.odometerKm.toInt()} km)")
+            .setItems(lines) { _, which ->
+                val picked = statuses[which]
+                AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
+                    .setTitle("Mark ${picked.spec.label} Done?")
+                    .setMessage("Resets countdown from current ODO (${latestTelemetry.odometerKm.toInt()} km).")
+                    .setNegativeButton(R.string.bike_cancel, null)
+                    .setPositiveButton("Mark Done") { _, _ ->
+                        telemetryRepo.markServiceDone(picked.spec.id)
+                        Toast.makeText(this, "${picked.spec.label} reset!", Toast.LENGTH_SHORT).show()
+                    }
+                    .show()
+            }
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun showRideHistoryDialog() {
+        val rides = telemetryRepo.getRideHistory()
+        if (rides.isEmpty()) {
+            AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
+                .setTitle("Ride History")
+                .setMessage("No completed rides saved yet. Rides save automatically on ignition-off or disconnect (>= 0.2 km or >= 1 min).")
+                .setPositiveButton("Close", null)
+                .show()
+            return
+        }
+        val fmt = SimpleDateFormat("dd MMM HH:mm", Locale.US)
+        val lines = rides.map { r ->
+            val mins = (r.durationSec / 60L).coerceAtLeast(1L)
+            String.format(
+                Locale.US,
+                "%s · %.1f km · %dm · %.1f km/L · %.1f/10 · Peak %d km/h · +%dm",
+                fmt.format(Date(r.timestampMs)), r.distanceKm, mins, r.avgFuelKmL, r.rideScore, r.maxSpeedKmh, r.elevGainM
+            )
+        }.toTypedArray()
+        AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
+            .setTitle("Saved Rides (${rides.size})")
+            .setItems(lines, null)
+            .setNegativeButton("Clear All") { _, _ ->
+                telemetryRepo.clearRideHistory()
+                Toast.makeText(this, "Ride history cleared", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun shareDiagnosticReport() {
+        val t = latestTelemetry
+        val sb = StringBuilder()
+        sb.appendLine("BikePilot Diagnostic Report — ${currentProfile.vehicleName}")
+        sb.appendLine("ODO: ${t.odometerKm.toInt()} km | Trip: ${String.format(Locale.US, "%.1f", t.tripDistanceKm)} km")
+        sb.appendLine("Health: ${t.healthVerdict.title} (${t.healthVerdict.detail})")
+        sb.appendLine("Warm-Up: ${t.warmUp.label} (${t.warmUp.progressPct}%) | Voltage: ${String.format(Locale.US, "%.2fV", t.batteryVoltageV)}")
+        t.advanced.ltftPct?.let { sb.appendLine("LTFT: ${String.format(Locale.US, "%+.1f%%", it)}") }
+        t.advanced.stftPct?.let { sb.appendLine("STFT: ${String.format(Locale.US, "%+.1f%%", it)}") }
+        t.freezeFrame?.let { ff ->
+            ff.vin?.let { sb.appendLine("VIN: $it") }
+            ff.freezeDtc?.let { sb.appendLine("Freeze DTC: $it") }
+        }
+        if (t.dtcCodes.isEmpty()) {
+            sb.appendLine("DTCs: None stored")
+        } else {
+            sb.appendLine("DTCs:")
+            for (d in t.dtcCodes) sb.appendLine(" - ${d.code}: ${d.description}")
+        }
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "BikePilot Diagnostic Report")
+            putExtra(Intent.EXTRA_TEXT, sb.toString())
+        }
+        startActivity(Intent.createChooser(shareIntent, "Share Diagnostic Report"))
+    }
+
     private fun bindVolumeSlider(seekId: Int, labelView: TextView, channelKey: String) {
         val seek = findViewById<SeekBar>(seekId)
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -989,9 +1165,34 @@ class BikeDashboardActivity : SurfaceActivity() {
                 }
                 .show()
         }
+        findViewById<View>(R.id.btn_share_diag).setOnClickListener {
+            shareDiagnosticReport()
+        }
     }
 
     private fun setupSettingsViews() {
+        switchShiftAlert.isChecked = settings.bikeShiftAlertEnabled
+        switchShiftAlert.setOnCheckedChangeListener { _, isChecked ->
+            settings.bikeShiftAlertEnabled = isChecked
+        }
+        switchAutoReconnectObd.isChecked = settings.bikeAutoReconnectObd
+        switchAutoReconnectObd.setOnCheckedChangeListener { _, isChecked ->
+            settings.bikeAutoReconnectObd = isChecked
+        }
+        switchPollEnabledOnly.isChecked = settings.bikePollOnlyEnabledPids
+        switchPollEnabledOnly.setOnCheckedChangeListener { _, isChecked ->
+            settings.bikePollOnlyEnabledPids = isChecked
+            telemetryRepo.refreshSecondaryPidFilter()
+        }
+        findViewById<View>(R.id.btn_fillup_calibrate).setOnClickListener { showFillUpDialog() }
+        findViewById<View>(R.id.btn_service_tracker).setOnClickListener { showServiceTrackerDialog() }
+        findViewById<View>(R.id.btn_ride_history).setOnClickListener { showRideHistoryDialog() }
+        findViewById<View>(R.id.btn_reset_accel_bests).setOnClickListener {
+            telemetryRepo.resetAccelBests()
+            Toast.makeText(this, "Acceleration best times reset", Toast.LENGTH_SHORT).show()
+        }
+        updateFuelCalStatus()
+
         // Protocol spinner
         val protoAdapter = createThemedSpinnerAdapter(obdProtocolOptions.map { it.second })
         spinnerObdProtocol.adapter = protoAdapter
@@ -1302,6 +1503,7 @@ class BikeDashboardActivity : SurfaceActivity() {
 
     private fun persistAndRefreshAdvPids() {
         settings.bikeAdvancedClusterPidsCsv = AdvancedPidItem.encodeEnabled(enabledAdvPids)
+        telemetryRepo.refreshSecondaryPidFilter()
         updateAdvPidPickerChipStyles()
         rebuildGearLearnButtons(currentProfile)
         updateGearCalPreview()
@@ -1441,6 +1643,18 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvAdvSumInstFuel.text = if (instFmt == "--") "--" else "$instFmt ${profile.fuelUnit.label}"
         tvAdvSumFuelUsed.text = String.format(Locale.US, "%.2f L", t.tripFuelUsedL)
         tvAdvSumAlt.text = adv.altitudeM?.let { "$it m" } ?: "-- m"
+
+        val v = t.healthVerdict
+        val vColor = when (v.severity) {
+            HealthSeverity.OK -> themeHelper.green(isLightMode)
+            HealthSeverity.INFO -> themeHelper.textSecondary(isLightMode)
+            HealthSeverity.WARN -> themeHelper.amber(isLightMode)
+            HealthSeverity.CRIT -> themeHelper.red(isLightMode)
+        }
+        tvAdvHealthTitle.text = v.title
+        tvAdvHealthTitle.setTextColor(vColor)
+        tvAdvHealthDetail.text = v.detail
+        tvAdvElevSlope.text = String.format(Locale.US, "CLIMB %dm · %+.1f%%", t.elevGainM, t.slopePct)
 
         for ((item, card) in advCardViews) {
             val tvVal = card.findViewById<TextView>(R.id.tv_adv_card_value)
@@ -1886,6 +2100,11 @@ class BikeDashboardActivity : SurfaceActivity() {
                         renderAaState(aaState)
                     }
                 }
+                launch {
+                    sensorTracker.imu.collect { imu ->
+                        telemetryRepo.updateImu(imu)
+                    }
+                }
             }
         }
     }
@@ -2068,6 +2287,54 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvClusterTemp.setTextColor(clusterTempColor)
         tvClusterAvgFuel.text = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
 
+        // Top-edge peripheral shift / over-temp / low-voltage alert strip
+        if (t.safetyAlert != lastAlertLevel) {
+            lastAlertLevel = t.safetyAlert
+            when (t.safetyAlert) {
+                ShiftAlertLevel.NONE -> viewShiftAlertBar.visibility = View.INVISIBLE
+                ShiftAlertLevel.AMBER -> {
+                    viewShiftAlertBar.setBackgroundColor(themeHelper.amber(isLightMode))
+                    viewShiftAlertBar.visibility = View.VISIBLE
+                }
+                ShiftAlertLevel.RED, ShiftAlertLevel.OVER_TEMP, ShiftAlertLevel.LOW_VOLT -> {
+                    viewShiftAlertBar.setBackgroundColor(themeHelper.red(isLightMode))
+                    viewShiftAlertBar.visibility = View.VISIBLE
+                }
+            }
+        }
+
+        // Top warm-up readiness pill
+        if (t.warmUp.stage == WarmUpStage.OFF) {
+            tvTopWarmupPill.visibility = View.GONE
+        } else {
+            tvTopWarmupPill.visibility = View.VISIBLE
+            tvTopWarmupPill.text = if (t.warmUp.stage == WarmUpStage.READY) "READY" else "${t.warmUp.label} ${t.warmUp.progressPct}%"
+            val wc = when (t.warmUp.stage) {
+                WarmUpStage.READY -> themeHelper.green(isLightMode)
+                WarmUpStage.WARMING -> themeHelper.amber(isLightMode)
+                WarmUpStage.COLD -> themeHelper.textSecondary(isLightMode)
+                WarmUpStage.OFF -> themeHelper.textMuted(isLightMode)
+            }
+            tvTopWarmupPill.setTextColor(wc)
+        }
+
+        // Telemetry performance strip
+        if (activeTab == Tab.TELEMETRY) {
+            tvPerf060.text = if (t.best0to60Sec > 0f) String.format(Locale.US, "%.1f s", t.best0to60Sec) else "-- s"
+            tvPerf0100.text = if (t.best0to100Sec > 0f) String.format(Locale.US, "%.1f s", t.best0to100Sec) else "-- s"
+            tvPerf4080.text = if (t.best40to80Sec > 0f) String.format(Locale.US, "%.1f s", t.best40to80Sec) else "-- s"
+            tvPerfElev.text = String.format(Locale.US, "%dm · %+.1f%%", t.elevGainM, t.slopePct)
+            val im = t.imu
+            tvPerfLean.text = String.format(
+                Locale.US, "%.0f° · %.0f°/%.0f° · %.1fG",
+                im.leanDeg, im.peakLeftDeg, im.peakRightDeg, im.longG
+            )
+        }
+
+        if (activeTab == Tab.SETTINGS) {
+            updateFuelCalStatus()
+        }
+
         // Advanced Cluster tab updates
         if (activeTab == Tab.ADVANCED_CLUSTER) {
             renderAdvancedCluster(t, profile)
@@ -2085,6 +2352,30 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvDiagMilStatus.setText(if (faultPresent) R.string.bike_diag_mil_on else R.string.bike_diag_mil_ok)
         tvDiagMilStatus.setTextColor(milColor)
         ImageViewCompat.setImageTintList(ivDiagMilIcon, ColorStateList.valueOf(milColor))
+
+        val hv = t.healthVerdict
+        val hvColor = when (hv.severity) {
+            HealthSeverity.OK -> themeHelper.green(isLightMode)
+            HealthSeverity.INFO -> themeHelper.textSecondary(isLightMode)
+            HealthSeverity.WARN -> themeHelper.amber(isLightMode)
+            HealthSeverity.CRIT -> themeHelper.red(isLightMode)
+        }
+        tvDiagHealthVerdict.text = "HEALTH: ${hv.title} — ${hv.detail}"
+        tvDiagHealthVerdict.setTextColor(hvColor)
+        val ff = t.freezeFrame
+        tvDiagFreezeFrame.text = if (ff == null) {
+            "VIN / Freeze-Frame (Mode 02): Tap Read DTCs while connected"
+        } else {
+            val parts = ArrayList<String>()
+            ff.vin?.let { parts.add("VIN $it") }
+            ff.freezeDtc?.let { parts.add("DTC $it") }
+            ff.rpm?.let { parts.add("$it RPM") }
+            ff.speedKmh?.let { parts.add("$it km/h") }
+            ff.coolantTempC?.let { parts.add("${it}°C") }
+            ff.throttlePct?.let { parts.add(String.format(Locale.US, "THR %.0f%%", it)) }
+            ff.ltftPct?.let { parts.add(String.format(Locale.US, "LTFT %+.1f%%", it)) }
+            if (parts.isEmpty()) "VIN / Freeze-Frame: None stored by ECU" else parts.joinToString(" · ")
+        }
 
         // DTC list
         val dtcSig = t.dtcCodes.joinToString("|") { "${it.code}:${it.isPending}" }

@@ -59,6 +59,76 @@
             android:background="@drawable/bike_card_bg" />
     </LinearLayout>
 
+    <!-- Performance Row: 0-60 / 0-100 / 40-80 Timers + Elevation/Slope + Lean Angle/G -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginTop="5dp"
+        android:background="@drawable/bike_card_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="10dp"
+        android:paddingRight="8dp">
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.95" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0–60 BEST" android:textColor="@color/bike_text_muted" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_perf_0_60" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="-- s" android:textColor="@color/bike_text_primary" android:textSize="11.5sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.95" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0–100 BEST" android:textColor="@color/bike_text_muted" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_perf_0_100" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="-- s" android:textColor="@color/bike_text_primary" android:textSize="11.5sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.95" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="40–80 ROLL" android:textColor="@color/bike_text_muted" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_perf_40_80" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="-- s" android:textColor="@color/bike_text_primary" android:textSize="11.5sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.05" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="CLIMB / SLOPE" android:textColor="@color/bike_text_muted" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_perf_elev" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="0m · 0.0%" android:textColor="@color/bike_text_primary" android:textSize="11.5sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.25" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="LEAN (L / R · G)" android:textColor="@color/bike_text_muted" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_perf_lean" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="0° · 0° / 0° · 0.0G" android:textColor="@color/bike_text_primary" android:textSize="11sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/btn_imu_calibrate"
+            android:layout_width="wrap_content"
+            android:layout_height="26dp"
+            android:layout_marginRight="5dp"
+            android:background="@drawable/bike_btn_secondary"
+            android:tag="bg_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:text="Zero Lean"
+            android:textColor="@color/bike_text_primary"
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btn_telem_history"
+            android:layout_width="wrap_content"
+            android:layout_height="26dp"
+            android:background="@drawable/bike_btn_secondary"
+            android:tag="bg_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:text="Rides"
+            android:textColor="@color/bike_text_primary"
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
     <!-- Bottom Session Stats Row (48dp) -->
     <LinearLayout
         android:layout_width="match_parent"

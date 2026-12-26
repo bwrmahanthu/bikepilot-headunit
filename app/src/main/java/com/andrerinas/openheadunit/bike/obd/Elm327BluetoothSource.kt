@@ -375,6 +375,10 @@ class Elm327BluetoothSource(private val context: Context) {
     @Volatile
     private var useSingleFrameSuffix = true
 
+    /** Optional filter controlling which secondary PIDs are polled (null = poll all supported). */
+    @Volatile
+    var secondaryPidFilter: ((String) -> Boolean)? = null
+
     private suspend fun queryFastPid(pidCmd: String): String {
         if (useSingleFrameSuffix && pidCmd.startsWith("01") && pidCmd.length == 4) {
             val res = sendCommand("${pidCmd}1")
@@ -395,26 +399,31 @@ class Elm327BluetoothSource(private val context: Context) {
         useSingleFrameSuffix = true
 
         // Build round-robin list of secondary live PIDs (polled ONLY during steady cruise/idle).
+        // Core safety/dashboard/health PIDs stay enabled; optional PIDs honor Advanced Cluster selection.
+        fun wantOptional(pid: String): Boolean {
+            if (!has(pid)) return false
+            val f = secondaryPidFilter ?: return true
+            return f(pid)
+        }
         val secondaryQueue = ArrayList<String>(24).apply {
             add("0105"); add("0104"); add("010F"); add(if (supportedPids.contains("42")) "0142" else "ATRV")
             add("0101")
-            if (has("0B")) add("010B")
-            if (has("0E")) add("010E")
             if (has("06")) add("0106")
             if (has("07")) add("0107")
             if (has("33")) add("0133")
-            if (has("1F")) add("011F")
             if (has("03")) add("0103")
-            if (has("44")) add("0144")
-            if (has("24")) add("0124")
-            if (has("43")) add("0143")
-            if (has("45")) add("0145")
-            if (has("5D")) add("015D")
-            if (has("2E")) add("012E")
-            if (has("14")) add("0114")
-            if (has("4C")) add("014C")
-            if (has("5C")) add("015C")
-            if (has("41")) add("0141")
+            if (wantOptional("0B")) add("010B")
+            if (wantOptional("0E")) add("010E")
+            if (wantOptional("1F")) add("011F")
+            if (wantOptional("44")) add("0144")
+            if (wantOptional("24")) add("0124")
+            if (wantOptional("43")) add("0143")
+            if (wantOptional("45")) add("0145")
+            if (wantOptional("5D")) add("015D")
+            if (wantOptional("2E")) add("012E")
+            if (wantOptional("14")) add("0114")
+            if (wantOptional("4C")) add("014C")
+            if (wantOptional("5C")) add("015C")
         }
         var secIdx = 0
         var staticLoaded = false
@@ -808,6 +817,71 @@ class Elm327BluetoothSource(private val context: Context) {
         if (!isConnected) return@withContext false
         val resp = sendCommand("04", timeoutMs = 4000L)
         Elm327Protocol.isClearDtcSuccess(resp)
+    }
+
+    /** Reads Mode 09 02 VIN and Mode 02 freeze-frame snapshot for diagnostics. */
+    suspend fun readFreezeFrameAndVin(): com.andrerinas.openheadunit.bike.model.FreezeFrameSnapshot =
+        withContext(Dispatchers.IO) {
+            if (!isConnected) return@withContext com.andrerinas.openheadunit.bike.model.FreezeFrameSnapshot()
+            val vin = parseVinAscii(sendCommand("0902", 3000L))
+            val dtcRaw = sendCommand("0202", 1800L)
+            val freezeDtc = Elm327Protocol.parseDtcs(dtcRaw, isPending = false).firstOrNull()?.code
+            val rpm = parseFreezeByte2(sendCommand("020C", 1500L), 0x0C)?.let { (it.first * 256 + it.second) / 4 }
+            val speed = parseFreezeByte1(sendCommand("020D", 1500L), 0x0D)
+            val coolant = parseFreezeByte1(sendCommand("0205", 1500L), 0x05)?.let { it - 40 }
+            val throttle = parseFreezeByte1(sendCommand("0211", 1500L), 0x11)?.let { it * 100f / 255f }
+            val stft = parseFreezeByte1(sendCommand("0206", 1500L), 0x06)?.let { (it - 128) * 100f / 128f }
+            val ltft = parseFreezeByte1(sendCommand("0207", 1500L), 0x07)?.let { (it - 128) * 100f / 128f }
+            val load = parseFreezeByte1(sendCommand("0204", 1500L), 0x04)?.let { it * 100f / 255f }
+            com.andrerinas.openheadunit.bike.model.FreezeFrameSnapshot(
+                vin = vin,
+                freezeDtc = freezeDtc,
+                rpm = rpm,
+                speedKmh = speed,
+                coolantTempC = coolant,
+                throttlePct = throttle,
+                stftPct = stft,
+                ltftPct = ltft,
+                loadPct = load,
+                capturedAtMs = System.currentTimeMillis()
+            )
+        }
+
+    private fun parseFreezeByte1(raw: String, pid: Int): Int? {
+        val hex = Elm327Protocol.extractRawHex(raw).replace(" ", "").uppercase(Locale.US)
+        val marker = String.format(Locale.US, "42%02X", pid)
+        val idx = hex.indexOf(marker)
+        if (idx < 0 || idx + 8 > hex.length) return null
+        return hex.substring(idx + 6, idx + 8).toIntOrNull(16)
+    }
+
+    private fun parseFreezeByte2(raw: String, pid: Int): Pair<Int, Int>? {
+        val hex = Elm327Protocol.extractRawHex(raw).replace(" ", "").uppercase(Locale.US)
+        val marker = String.format(Locale.US, "42%02X", pid)
+        val idx = hex.indexOf(marker)
+        if (idx < 0 || idx + 10 > hex.length) return null
+        val a = hex.substring(idx + 6, idx + 8).toIntOrNull(16) ?: return null
+        val b = hex.substring(idx + 8, idx + 10).toIntOrNull(16) ?: return null
+        return a to b
+    }
+
+    private fun parseVinAscii(raw: String): String? {
+        if (raw.contains("NO DATA", ignoreCase = true) || raw.contains("ERROR", ignoreCase = true)) return null
+        val tokens = raw.uppercase(Locale.US)
+            .split(Regex("[^0-9A-F]+"))
+            .filter { it.length == 2 }
+        val start = tokens.indices.firstOrNull { i ->
+            i + 2 < tokens.size && tokens[i] == "49" && tokens[i + 1] == "02"
+        } ?: return null
+        val sb = StringBuilder()
+        for (i in (start + 3) until tokens.size) {
+            val b = tokens[i].toIntOrNull(16) ?: continue
+            if (b in 0x30..0x39 || b in 0x41..0x5A) {
+                sb.append(b.toChar())
+            }
+            if (sb.length >= 17) break
+        }
+        return sb.toString().takeIf { it.length >= 8 }
     }
 
     fun disconnect() {

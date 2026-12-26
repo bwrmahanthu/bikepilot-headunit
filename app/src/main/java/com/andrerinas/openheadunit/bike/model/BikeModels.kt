@@ -343,5 +343,18 @@ data class BikeTelemetry(
     val dtcCodes: List<DtcCode> = emptyList(),
     val demoFaultActive: Boolean = false,
     val rideScore: Float = 10.0f,
-    val advanced: AdvancedTelemetry = AdvancedTelemetry()
+    val advanced: AdvancedTelemetry = AdvancedTelemetry(),
+    val freezeFrame: FreezeFrameSnapshot? = null,
+    val elevGainM: Int = 0,
+    val slopePct: Float = 0f,
+    val best0to60Sec: Float = 0f,
+    val best0to100Sec: Float = 0f,
+    val best40to80Sec: Float = 0f,
+    val last0to60Sec: Float = 0f,
+    val last0to100Sec: Float = 0f,
+    val last40to80Sec: Float = 0f,
+    val imu: ImuSnapshot = ImuSnapshot(),
+    val warmUp: WarmUpStatus = WarmUpStatus(WarmUpStage.OFF, "OFF", 0),
+    val safetyAlert: ShiftAlertLevel = ShiftAlertLevel.NONE,
+    val healthVerdict: HealthVerdict = HealthVerdict(HealthSeverity.INFO, "Waiting for ECU", "")
 )
