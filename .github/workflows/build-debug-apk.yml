@@ -49,16 +49,31 @@ jobs:
             echo "::error::DEBUG_KEYSTORE_BASE64 secret is missing; refusing to sign with a random key."
             exit 1
           fi
+          KS_PATH="$RUNNER_TEMP/permanent-debug.keystore"
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$KS_PATH"
+          echo "DEBUG_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
           mkdir -p "$HOME/.android"
-          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
-          echo "Restored permanent debug keystore."
-          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA-?256" || true
+          cp "$KS_PATH" "$HOME/.android/debug.keystore"
+          echo "Restored permanent debug keystore to $KS_PATH"
+          keytool -list -keystore "$KS_PATH" -storepass android -alias androiddebugkey | grep -E "SHA-?256"
 
       - name: Run bike unit tests
         run: ./gradlew :app:testGithubDebugUnitTest --tests "com.andrerinas.openheadunit.bike.*" --no-daemon --stacktrace
 
       - name: Build debug APK
         run: ./gradlew :app:assembleGithubDebug --no-daemon --stacktrace
+
+      - name: Verify APK signing fingerprint
+        run: |
+          APK_PATH="$(ls app/build/outputs/apk/github/debug/*.apk | head -n 1)"
+          EXPECTED_SHA="$(keytool -list -keystore "$DEBUG_KEYSTORE_PATH" -storepass android -alias androiddebugkey | grep -E 'SHA-?256' | head -n 1 | sed 's/.*: //' | tr -d ':' | tr 'A-F' 'a-f')"
+          ACTUAL_SHA="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK_PATH" | grep -i 'SHA-256 digest:' | head -n 1 | sed 's/.*: //' | tr -d '[:space:]' | tr 'A-F' 'a-f')"
+          echo "Expected keystore SHA-256: $EXPECTED_SHA"
+          echo "Actual   APK      SHA-256: $ACTUAL_SHA"
+          if [ -z "$ACTUAL_SHA" ] || [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+            echo "::error::APK signing fingerprint mismatch! Refusing to publish."
+            exit 1
+          fi
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7

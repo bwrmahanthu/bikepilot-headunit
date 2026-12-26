@@ -136,10 +136,17 @@ android {
 
     signingConfigs {
         getByName("debug") {
-            // storeFile = file("../keystore.jkc")
-            // storePassword = property("HEADUNIT_KEYSTORE_PASSWORD") as String
-            // keyAlias = property("HEADUNIT_KEYSTORE_ALIAS") as String
-            // keyPassword = property("HEADUNIT_KEYSTORE_PASSWORD") as String
+            val ciDebugKeystore = System.getenv("DEBUG_KEYSTORE_PATH")
+            if (!ciDebugKeystore.isNullOrBlank()) {
+                val ksFile = file(ciDebugKeystore)
+                if (!ksFile.exists()) {
+                    throw GradleException("DEBUG_KEYSTORE_PATH does not exist: $ciDebugKeystore")
+                }
+                storeFile = ksFile
+                storePassword = System.getenv("DEBUG_KEYSTORE_PASSWORD") ?: "android"
+                keyAlias = System.getenv("DEBUG_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("DEBUG_KEY_PASSWORD") ?: "android"
+            }
         }
         create("release") {
             val defaultStoreFile = when {
