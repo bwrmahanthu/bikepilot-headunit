@@ -230,6 +230,105 @@ object Elm327Protocol {
         return ((p[0] * 256) + p[1]) / 1000f
     }
 
+    /** Parses `0103` fuel system status (byte A). */
+    fun parseFuelSystemStatus(raw: String): Int? = findPidPayload(raw, 0x41, 0x03, 1)?.get(0)
+
+    /** Parses `0106` (STFT) or `0107` (LTFT) fuel trim (`-100..+99.2 %`). */
+    fun parseFuelTrim(raw: String, pidByte: Int): Float? {
+        val p = findPidPayload(raw, 0x41, pidByte, 1) ?: return null
+        return ((p[0] - 128) * 100f) / 128f
+    }
+
+    /** Parses `010E` ignition timing advance (`deg before TDC`). */
+    fun parseTimingAdvance(raw: String): Float? {
+        val p = findPidPayload(raw, 0x41, 0x0E, 1) ?: return null
+        return (p[0] / 2f) - 64f
+    }
+
+    /** Parses `0114` narrowband O2 sensor 1 (`voltage V` to `short-term trim %`). */
+    fun parseNarrowbandO2(raw: String): Pair<Float, Float>? {
+        val p = findPidPayload(raw, 0x41, 0x14, 2) ?: return null
+        val volts = p[0] / 200f
+        val trim = ((p[1] - 128) * 100f) / 128f
+        return volts to trim
+    }
+
+    /** Parses `011F` run time since engine start (`seconds`). */
+    fun parseEngineRunTime(raw: String): Int? = parseUInt16(raw, 0x1F)
+
+    /** Parses `0121` (dist w/ MIL ON) or `0131` (dist since DTC clear) in `km`. */
+    fun parseDistanceKm(raw: String, pidByte: Int): Int? = parseUInt16(raw, pidByte)
+
+    /** Parses `0124` wideband O2 sensor 1 (`equivalence ratio lambda` to `voltage V`). */
+    fun parseWidebandO2(raw: String): Pair<Float, Float>? {
+        val p = findPidPayload(raw, 0x41, 0x24, 4) ?: return null
+        val lambda = ((p[0] * 256) + p[1]) * 2f / 65536f
+        val volts = ((p[2] * 256) + p[3]) * 8f / 65536f
+        return lambda to volts
+    }
+
+    /** Parses `012E` commanded EVAP purge (`%`). */
+    fun parseEvapPurge(raw: String): Float? = parsePercentByte(raw, 0x2E)
+
+    /** Parses `0130` warm-ups since codes cleared. */
+    fun parseWarmups(raw: String): Int? = findPidPayload(raw, 0x41, 0x30, 1)?.get(0)
+
+    /** Parses `0133` absolute barometric pressure (`kPa`). */
+    fun parseBaroPressure(raw: String): Int? = findPidPayload(raw, 0x41, 0x33, 1)?.get(0)
+
+    /** Parses `0141` monitor status this drive cycle. */
+    fun parseMonitorCycleStatus(raw: String): String? {
+        val p = findPidPayload(raw, 0x41, 0x41, 4) ?: return null
+        val incomplete = (p[2] and p[3]) != 0
+        return if (incomplete) "Pending" else "Ready"
+    }
+
+    /** Parses `0143` absolute load value (`%`). */
+    fun parseAbsoluteLoad(raw: String): Float? {
+        val p = findPidPayload(raw, 0x41, 0x43, 2) ?: return null
+        return ((p[0] * 256) + p[1]) * 100f / 255f
+    }
+
+    /** Parses `0144` commanded fuel-air equivalence ratio (`lambda`). */
+    fun parseCommandedLambda(raw: String): Float? {
+        val p = findPidPayload(raw, 0x41, 0x44, 2) ?: return null
+        return ((p[0] * 256) + p[1]) * 2f / 65536f
+    }
+
+    /** Parses `0145` relative throttle position (`%`). */
+    fun parseRelativeThrottle(raw: String): Float? = parsePercentByte(raw, 0x45)
+
+    /** Parses `014C` commanded throttle actuator (`%`). */
+    fun parseCommandedThrottle(raw: String): Float? = parsePercentByte(raw, 0x4C)
+
+    /** Parses `014D` (time w/ MIL ON) or `014E` (time since DTC clear) in `minutes`. */
+    fun parseMinutes(raw: String, pidByte: Int): Int? = parseUInt16(raw, pidByte)
+
+    /** Parses `015C` engine oil temperature (`°C`). */
+    fun parseOilTemp(raw: String): Int? {
+        val p = findPidPayload(raw, 0x41, 0x5C, 1) ?: return null
+        return p[0] - 40
+    }
+
+    /** Parses `015D` fuel injection timing (`deg`). */
+    fun parseInjectionTiming(raw: String): Float? {
+        val p = findPidPayload(raw, 0x41, 0x5D, 2) ?: return null
+        return ((p[0] * 256) + p[1]) / 128f - 210f
+    }
+
+    /** Parses any 1-byte Mode 01 PID (`0112`, `0113`, `011C`, `0151`). */
+    fun parseSingleByte(raw: String, pidByte: Int): Int? = findPidPayload(raw, 0x41, pidByte, 1)?.get(0)
+
+    private fun parseUInt16(raw: String, pidByte: Int): Int? {
+        val p = findPidPayload(raw, 0x41, pidByte, 2) ?: return null
+        return (p[0] * 256) + p[1]
+    }
+
+    private fun parsePercentByte(raw: String, pidByte: Int): Float? {
+        val p = findPidPayload(raw, 0x41, pidByte, 1) ?: return null
+        return (p[0] * 100f) / 255f
+    }
+
     /** Parses `ATRV` adapter voltage string (e.g. `"12.6V"` or `"14.1"`). */
     fun parseAtrvVoltage(raw: String): Float? {
         if (isErrorResponse(raw)) return null

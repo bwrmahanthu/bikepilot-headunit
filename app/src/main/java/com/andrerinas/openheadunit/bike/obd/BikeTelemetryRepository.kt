@@ -2,6 +2,7 @@ package com.andrerinas.openheadunit.bike.obd
 
 import android.content.Context
 import android.os.SystemClock
+import com.andrerinas.openheadunit.bike.model.AdvancedTelemetry
 import com.andrerinas.openheadunit.bike.model.BikeCalculations
 import com.andrerinas.openheadunit.bike.model.BikeTelemetry
 import com.andrerinas.openheadunit.bike.model.ObdConnectionState
@@ -38,8 +39,10 @@ class BikeTelemetryRepository(
 
     private var odometerKm = sanitizeKm(settings.bikeOdometerKm)
     private var trip2DistanceKm = sanitizeKm(settings.bikeTrip2Km)
+    private var tripFuelUsedL = sanitizeKm(settings.bikeTripFuelUsedL)
     private var lastFlushedOdometerKm = odometerKm
     private var lastFlushedTrip2Km = trip2DistanceKm
+    private var lastFlushedTripFuelL = tripFuelUsedL
     private var lastDistanceFlushMs = 0L
 
     private val _telemetry = MutableStateFlow(
@@ -281,10 +284,13 @@ class BikeTelemetryRepository(
         resetTrip1()
     }
 
-    /** Resets Trip 1 distance, peak readings, and session timer. */
+    /** Resets Trip 1 distance, fuel consumed, peak readings, and session timer. */
     fun resetTrip1() {
         synchronized(stateLock) {
             tripDistanceKm = 0f
+            tripFuelUsedL = 0f
+            lastFlushedTripFuelL = 0f
+            settings.bikeTripFuelUsedL = 0f
             maxRpm = 0
             maxSpeedKmh = 0
             peakTempC = 0
@@ -295,6 +301,7 @@ class BikeTelemetryRepository(
         }
         _telemetry.value = _telemetry.value.copy(
             tripDistanceKm = 0f,
+            tripFuelUsedL = 0f,
             maxRpm = 0,
             maxSpeedKmh = 0,
             peakTempC = 0,
@@ -366,17 +373,25 @@ class BikeTelemetryRepository(
 
     private fun applyDemoFrame(frame: DemoFrame, profile: VehicleProfile, dtSec: Float, nowMs: Long) {
         val speedKmh = profile.calibrateSpeedKmh(frame.speedKmh)
-        val instFuel = BikeCalculations.estimateFuelKmL(
-            speedKmh = speedKmh,
+        val fuelFlowLph = BikeCalculations.estimateFuelFlowLph(
             mafGps = frame.mafGps,
+            speedKmh = speedKmh,
             throttlePct = frame.throttlePct,
-            baselineKmL = profile.baselineKmL
+            baselineKmL = profile.baselineKmL,
+            cmdLambda = frame.advanced.commandedLambda,
+            stftPct = frame.advanced.stftPct,
+            ltftPct = frame.advanced.ltftPct
         )
+        val instFuel = if (speedKmh >= 2.0f && fuelFlowLph > 0.03f) {
+            (speedKmh / fuelFlowLph).coerceIn(0f, 99.9f)
+        } else 0f
         val snapshot = synchronized(stateLock) {
             val deltaKm = (speedKmh * (dtSec / 3600f)).coerceAtLeast(0f)
+            val deltaL = (fuelFlowLph * (dtSec / 3600f)).coerceAtLeast(0f)
             tripDistanceKm += deltaKm
             trip2DistanceKm += deltaKm
             odometerKm += deltaKm
+            tripFuelUsedL += deltaL
             maybePersistDistancesLocked(nowMs)
             if (frame.rpm > maxRpm) maxRpm = frame.rpm
             val speedInt = speedKmh.roundToInt()
@@ -386,7 +401,7 @@ class BikeTelemetryRepository(
             if (instFuel > 1f) {
                 fuelEmaKmL = if (fuelEmaKmL <= 0f) instFuel else fuelEmaKmL * 0.96f + instFuel * 0.04f
             }
-            val avgFuel = if (fuelEmaKmL > 0f) fuelEmaKmL else profile.baselineKmL
+            val avgFuel = BikeCalculations.exactTripAvgKmL(tripDistanceKm, tripFuelUsedL, fuelEmaKmL, profile.baselineKmL)
             val rangeKm = BikeCalculations.estimateRangeKm(avgFuel, profile.tankCapacityL, tripDistanceKm)
             lastGear = frame.gear
 
@@ -400,6 +415,7 @@ class BikeTelemetryRepository(
                 coolantTempC = frame.coolantTempC,
                 avgFuelKmL = avgFuel,
                 instantFuelKmL = instFuel,
+                tripFuelUsedL = tripFuelUsedL,
                 estimatedRangeKm = rangeKm,
                 throttlePct = frame.throttlePct,
                 batteryVoltageV = frame.batteryVoltageV,
@@ -418,7 +434,8 @@ class BikeTelemetryRepository(
                 supportedPids = frame.supportedPids,
                 rawPids = frame.rawPids,
                 dtcCodes = frame.dtcCodes,
-                demoFaultActive = frame.demoFaultActive
+                demoFaultActive = frame.demoFaultActive,
+                advanced = frame.advanced
             )
         }
         _telemetry.value = snapshot
@@ -441,10 +458,60 @@ class BikeTelemetryRepository(
             val voltage = sample.batteryVoltageV ?: cur.batteryVoltageV
             val mil = sample.milOn ?: cur.milOn
 
+            val prevAdv = cur.advanced
+            val incAdv = sample.advanced
+            val mergedAdv = AdvancedTelemetry(
+                timingAdvanceDeg = incAdv.timingAdvanceDeg ?: prevAdv.timingAdvanceDeg,
+                stftPct = incAdv.stftPct ?: prevAdv.stftPct,
+                ltftPct = incAdv.ltftPct ?: prevAdv.ltftPct,
+                baroKpa = incAdv.baroKpa ?: prevAdv.baroKpa,
+                altitudeM = incAdv.altitudeM ?: prevAdv.altitudeM,
+                runTimeSec = incAdv.runTimeSec ?: prevAdv.runTimeSec,
+                fuelSystemStatus = incAdv.fuelSystemStatus ?: prevAdv.fuelSystemStatus,
+                commandedLambda = incAdv.commandedLambda ?: prevAdv.commandedLambda,
+                widebandO2Lambda = incAdv.widebandO2Lambda ?: prevAdv.widebandO2Lambda,
+                widebandO2VoltageV = incAdv.widebandO2VoltageV ?: prevAdv.widebandO2VoltageV,
+                absLoadPct = incAdv.absLoadPct ?: prevAdv.absLoadPct,
+                relThrottlePct = incAdv.relThrottlePct ?: prevAdv.relThrottlePct,
+                injectionTimingDeg = incAdv.injectionTimingDeg ?: prevAdv.injectionTimingDeg,
+                evapPurgePct = incAdv.evapPurgePct ?: prevAdv.evapPurgePct,
+                narrowbandO2VoltageV = incAdv.narrowbandO2VoltageV ?: prevAdv.narrowbandO2VoltageV,
+                narrowbandO2TrimPct = incAdv.narrowbandO2TrimPct ?: prevAdv.narrowbandO2TrimPct,
+                cmdThrottlePct = incAdv.cmdThrottlePct ?: prevAdv.cmdThrottlePct,
+                oilTempC = incAdv.oilTempC ?: prevAdv.oilTempC,
+                mapKpa = incAdv.mapKpa ?: sample.mapKpa ?: prevAdv.mapKpa,
+                distSinceClearKm = incAdv.distSinceClearKm ?: prevAdv.distSinceClearKm,
+                timeSinceClearMin = incAdv.timeSinceClearMin ?: prevAdv.timeSinceClearMin,
+                warmupsSinceClear = incAdv.warmupsSinceClear ?: prevAdv.warmupsSinceClear,
+                distMilOnKm = incAdv.distMilOnKm ?: prevAdv.distMilOnKm,
+                timeMilOnMin = incAdv.timeMilOnMin ?: prevAdv.timeMilOnMin,
+                fuelTypeLabel = incAdv.fuelTypeLabel ?: prevAdv.fuelTypeLabel,
+                obdStandardLabel = incAdv.obdStandardLabel ?: prevAdv.obdStandardLabel,
+                secAirStatusHex = incAdv.secAirStatusHex ?: prevAdv.secAirStatusHex,
+                o2SensorsHex = incAdv.o2SensorsHex ?: prevAdv.o2SensorsHex,
+                monitorCycleLabel = incAdv.monitorCycleLabel ?: prevAdv.monitorCycleLabel
+            )
+
+            // Exact fuel consumption physics: MAF / (14.7 * cmdLambda) * (1 + STFT + LTFT) / 745 g/L.
+            val fuelFlowLph = BikeCalculations.estimateFuelFlowLph(
+                mafGps = maf,
+                speedKmh = speedKmh,
+                throttlePct = throttle,
+                baselineKmL = profile.baselineKmL,
+                cmdLambda = mergedAdv.commandedLambda,
+                stftPct = mergedAdv.stftPct,
+                ltftPct = mergedAdv.ltftPct
+            )
+            val instFuel = if (speedKmh >= 2.0f && fuelFlowLph > 0.03f) {
+                (speedKmh / fuelFlowLph).coerceIn(0f, 99.9f)
+            } else 0f
+
             val deltaKm = (speedKmh * (dtSec / 3600f)).coerceAtLeast(0f)
+            val deltaL = (fuelFlowLph * (dtSec / 3600f)).coerceAtLeast(0f)
             tripDistanceKm += deltaKm
             trip2DistanceKm += deltaKm
             odometerKm += deltaKm
+            tripFuelUsedL += deltaL
             maybePersistDistancesLocked(nowMs)
             if (rpm > maxRpm) maxRpm = rpm
             val speedInt = speedKmh.roundToInt()
@@ -454,11 +521,10 @@ class BikeTelemetryRepository(
             val gear = BikeCalculations.estimateGear(rpm, speedKmh, profile, lastGear)
             lastGear = gear
 
-            val instFuel = BikeCalculations.estimateFuelKmL(speedKmh, maf, throttle, profile.baselineKmL)
             if (instFuel > 1f) {
-                fuelEmaKmL = if (fuelEmaKmL <= 0f) instFuel else fuelEmaKmL * 0.94f + instFuel * 0.06f
+                fuelEmaKmL = if (fuelEmaKmL <= 0f) instFuel else fuelEmaKmL * 0.92f + instFuel * 0.08f
             }
-            val avgFuel = if (fuelEmaKmL > 0f) fuelEmaKmL else profile.baselineKmL
+            val avgFuel = BikeCalculations.exactTripAvgKmL(tripDistanceKm, tripFuelUsedL, fuelEmaKmL, profile.baselineKmL)
             val rangeKm = BikeCalculations.estimateRangeKm(avgFuel, profile.tankCapacityL, tripDistanceKm)
 
             for (entry in sample.rawPids) {
@@ -475,6 +541,7 @@ class BikeTelemetryRepository(
                 coolantTempC = coolant,
                 avgFuelKmL = avgFuel,
                 instantFuelKmL = instFuel,
+                tripFuelUsedL = tripFuelUsedL,
                 estimatedRangeKm = rangeKm,
                 throttlePct = throttle,
                 batteryVoltageV = voltage,
@@ -490,7 +557,8 @@ class BikeTelemetryRepository(
                 sessionElapsedSec = ((nowMs - sessionStartMs).coerceAtLeast(0L)) / 1000L,
                 milOn = mil,
                 supportedPids = sample.supportedPids ?: cur.supportedPids,
-                rawPids = rawPidMap.values.toList()
+                rawPids = rawPidMap.values.toList(),
+                advanced = mergedAdv
             )
         }
         _telemetry.value = snapshot
@@ -539,6 +607,10 @@ class BikeTelemetryRepository(
         if (force || trip2DistanceKm != lastFlushedTrip2Km) {
             settings.bikeTrip2Km = trip2DistanceKm
             lastFlushedTrip2Km = trip2DistanceKm
+        }
+        if (force || kotlin.math.abs(tripFuelUsedL - lastFlushedTripFuelL) >= 0.005f) {
+            settings.bikeTripFuelUsedL = tripFuelUsedL
+            lastFlushedTripFuelL = tripFuelUsedL
         }
         lastDistanceFlushMs = nowMs
     }

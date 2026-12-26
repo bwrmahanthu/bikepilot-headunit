@@ -112,4 +112,32 @@ class BikeCalculationsTest {
         assertEquals(1.50f, extreme.speedScale, 0.001f)
         assertEquals(-30f, extreme.speedOffsetKmh, 0.001f)
     }
+
+    @Test
+    fun exactFuelFlowAltitudeAndRunTimeCalculations() {
+        // Sea level 101.325 kPa -> ~0 m, lower baro -> positive altitude
+        val sea = BikeCalculations.estimateAltitudeMeters(101)!!
+        assertTrue("Expected near sea level, got $sea", sea in -30..80)
+        val hill = BikeCalculations.estimateAltitudeMeters(85)!!
+        assertTrue("Expected ~1450m elevation at 85 kPa, got $hill", hill in 1300..1650)
+
+        // MAF + lambda + trims fuel flow physics
+        val stoichFlow = BikeCalculations.estimateFuelFlowLph(
+            mafGps = 3.0f, speedKmh = 60f, throttlePct = 20f, baselineKmL = 30f,
+            cmdLambda = 1.0f, stftPct = 0f, ltftPct = 0f
+        )
+        val richFlow = BikeCalculations.estimateFuelFlowLph(
+            mafGps = 3.0f, speedKmh = 60f, throttlePct = 80f, baselineKmL = 30f,
+            cmdLambda = 0.90f, stftPct = 5f, ltftPct = 2f
+        )
+        assertTrue("Rich/positive trim must consume more fuel", richFlow > stoichFlow)
+
+        // Exact trip average = totalKm / totalFuelL
+        assertEquals(30.0f, BikeCalculations.exactTripAvgKmL(15.0f, 0.50f, 20f, 28f), 0.05f)
+        assertEquals("02:05", BikeCalculations.formatRunTime(125))
+        assertEquals("1:01:05", BikeCalculations.formatRunTime(3665))
+        assertEquals("Open Loop", BikeCalculations.decodeFuelSystemStatus(0x01))
+        assertEquals("Closed Loop", BikeCalculations.decodeFuelSystemStatus(0x02))
+        assertEquals("Petrol", BikeCalculations.decodeFuelType(1))
+    }
 }

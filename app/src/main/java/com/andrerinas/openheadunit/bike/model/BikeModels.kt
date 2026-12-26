@@ -202,6 +202,97 @@ data class VehicleProfile(
     }
 }
 
+/** Selectable telemetry items that can be toggled on the Advanced Cluster screen. */
+enum class AdvancedPidItem(
+    val id: String,
+    val pidCode: String,
+    val label: String,
+    val isLive: Boolean
+) {
+    TIMING_ADVANCE("TIMING_ADVANCE", "010E", "TIMING ADV", true),
+    STFT("STFT", "0106", "STFT", true),
+    LTFT("LTFT", "0107", "LTFT", true),
+    BARO_KPA("BARO_KPA", "0133", "BARO", true),
+    ALTITUDE_M("ALTITUDE_M", "0133*", "ALTITUDE", true),
+    ENGINE_RUN_TIME("ENGINE_RUN_TIME", "011F", "RUN TIME", true),
+    FUEL_SYSTEM("FUEL_SYSTEM", "0103", "FUEL LOOP", true),
+    CMD_LAMBDA("CMD_LAMBDA", "0144", "CMD AFR", true),
+    WB_O2_LAMBDA("WB_O2_LAMBDA", "0124", "O₂ WIDE", true),
+    ABS_LOAD("ABS_LOAD", "0143", "ABS LOAD", true),
+    REL_THROTTLE("REL_THROTTLE", "0145", "REL THR", true),
+    INJ_TIMING("INJ_TIMING", "015D", "INJ TIMING", true),
+    EVAP_PURGE("EVAP_PURGE", "012E", "EVAP PURGE", true),
+    NB_O2_S1("NB_O2_S1", "0114", "O₂ S1", true),
+    CMD_THROTTLE("CMD_THROTTLE", "014C", "CMD THR", true),
+    OIL_TEMP("OIL_TEMP", "015C", "OIL TEMP", true),
+    MAP_KPA("MAP_KPA", "010B", "MAP", true),
+    MAF_GPS("MAF_GPS", "0110", "MAF", true),
+    INST_FUEL("INST_FUEL", "CALC", "INST FUEL", true),
+    FUEL_USED("FUEL_USED", "CALC", "FUEL USED", true),
+    DIST_SINCE_CLEAR("DIST_SINCE_CLEAR", "0131", "SINCE CLR", false),
+    TIME_SINCE_CLEAR("TIME_SINCE_CLEAR", "014E", "TIME CLR", false),
+    WARMUPS_SINCE_CLEAR("WARMUPS_SINCE_CLEAR", "0130", "WARMUPS", false),
+    DIST_MIL_ON("DIST_MIL_ON", "0121", "MIL DIST", false),
+    TIME_MIL_ON("TIME_MIL_ON", "014D", "MIL TIME", false),
+    FUEL_TYPE("FUEL_TYPE", "0151", "FUEL TYPE", false),
+    OBD_STANDARD("OBD_STANDARD", "011C", "OBD STD", false),
+    SEC_AIR_STATUS("SEC_AIR_STATUS", "0112", "SEC AIR", false),
+    O2_SENSORS("O2_SENSORS", "0113", "O₂ PRESENT", false),
+    MONITOR_CYCLE("MONITOR_CYCLE", "0141", "CYCLE MON", false);
+
+    companion object {
+        const val SENTINEL_ALL = "__ALL__"
+        const val SENTINEL_NONE = "__NONE__"
+
+        fun decodeEnabled(csv: String?): Set<AdvancedPidItem> {
+            val raw = csv?.trim().orEmpty()
+            if (raw.isEmpty() || raw == SENTINEL_ALL) return entries.toSet()
+            if (raw == SENTINEL_NONE) return emptySet()
+            val ids = raw.split(',').map { it.trim() }.toSet()
+            return entries.filter { it.id in ids }.toSet()
+        }
+
+        fun encodeEnabled(items: Set<AdvancedPidItem>): String = when {
+            items.isEmpty() -> SENTINEL_NONE
+            items.size == entries.size -> SENTINEL_ALL
+            else -> items.joinToString(",") { it.id }
+        }
+    }
+}
+
+/** Extended ECU telemetry values surfaced on the Advanced Cluster screen. Null = unavailable. */
+data class AdvancedTelemetry(
+    val timingAdvanceDeg: Float? = null,
+    val stftPct: Float? = null,
+    val ltftPct: Float? = null,
+    val baroKpa: Int? = null,
+    val altitudeM: Int? = null,
+    val runTimeSec: Int? = null,
+    val fuelSystemStatus: String? = null,
+    val commandedLambda: Float? = null,
+    val widebandO2Lambda: Float? = null,
+    val widebandO2VoltageV: Float? = null,
+    val absLoadPct: Float? = null,
+    val relThrottlePct: Float? = null,
+    val injectionTimingDeg: Float? = null,
+    val evapPurgePct: Float? = null,
+    val narrowbandO2VoltageV: Float? = null,
+    val narrowbandO2TrimPct: Float? = null,
+    val cmdThrottlePct: Float? = null,
+    val oilTempC: Int? = null,
+    val mapKpa: Int? = null,
+    val distSinceClearKm: Int? = null,
+    val timeSinceClearMin: Int? = null,
+    val warmupsSinceClear: Int? = null,
+    val distMilOnKm: Int? = null,
+    val timeMilOnMin: Int? = null,
+    val fuelTypeLabel: String? = null,
+    val obdStandardLabel: String? = null,
+    val secAirStatusHex: String? = null,
+    val o2SensorsHex: String? = null,
+    val monitorCycleLabel: String? = null
+)
+
 /** Immutable snapshot of live vehicle telemetry emitted to the dashboard UI. */
 data class BikeTelemetry(
     val rpm: Int = 0,
@@ -211,6 +302,7 @@ data class BikeTelemetry(
     val coolantTempC: Int = 0,
     val avgFuelKmL: Float = 0f,
     val instantFuelKmL: Float = 0f,
+    val tripFuelUsedL: Float = 0f,
     val estimatedRangeKm: Int = 0,
     val throttlePct: Float = 0f,
     val batteryVoltageV: Float = 0f,
@@ -230,5 +322,6 @@ data class BikeTelemetry(
     val supportedPids: Set<String> = emptySet(),
     val rawPids: List<RawPidEntry> = emptyList(),
     val dtcCodes: List<DtcCode> = emptyList(),
-    val demoFaultActive: Boolean = false
+    val demoFaultActive: Boolean = false,
+    val advanced: AdvancedTelemetry = AdvancedTelemetry()
 )

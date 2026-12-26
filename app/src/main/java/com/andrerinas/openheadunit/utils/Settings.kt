@@ -3594,6 +3594,14 @@ class Settings(private val context: Context) {
         get() = prefs.getFloat("bike-trip2-km", 0.0f)
         set(value) { prefs.edit().putFloat("bike-trip2-km", value).apply() }
 
+    var bikeTripFuelUsedL: Float
+        get() = prefs.getFloat("bike-trip-fuel-used-l", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-trip-fuel-used-l", value).apply() }
+
+    var bikeAdvancedClusterPidsCsv: String
+        get() = prefs.getString("bike-adv-cluster-pids", "__ALL__") ?: "__ALL__"
+        set(value) { prefs.edit().putString("bike-adv-cluster-pids", value).apply() }
+
     var obdDeviceAddress: String
         get() = prefs.getString("obd-device-address", "") ?: ""
         set(value) { prefs.edit().putString("obd-device-address", value).apply() }

@@ -3,6 +3,7 @@
     <!-- Tabs -->
     <string name="bike_tab_dashboard">DASHBOARD</string>
     <string name="bike_tab_cluster">CLUSTER</string>
+    <string name="bike_tab_adv_cluster">ADVANCED CLUSTER</string>
     <string name="bike_tab_navigation">NAVIGATION</string>
     <string name="bike_tab_telemetry">TELEMETRY</string>
     <string name="bike_tab_media">MEDIA</string>
@@ -133,6 +134,8 @@
     <string name="bike_settings_speed_scale">Scale (%)</string>
     <string name="bike_settings_speed_offset">Offset (km/h)</string>
     <string name="bike_settings_speed_cal_reset">Reset</string>
+    <string name="bike_settings_adv_pids_title">ADVANCED CLUSTER PIDs</string>
+    <string name="bike_settings_adv_pids_hint">Choose which ECU metrics appear on the Advanced Cluster screen</string>
     <string name="bike_aa_toggle_fit_desc">Toggle Fit or Fill map scaling</string>
 
     <!-- Cluster Screen -->

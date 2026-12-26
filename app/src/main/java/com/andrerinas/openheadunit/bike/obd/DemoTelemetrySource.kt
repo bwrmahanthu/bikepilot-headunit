@@ -1,5 +1,6 @@
 package com.andrerinas.openheadunit.bike.obd
 
+import com.andrerinas.openheadunit.bike.model.AdvancedTelemetry
 import com.andrerinas.openheadunit.bike.model.BikeCalculations
 import com.andrerinas.openheadunit.bike.model.DtcCode
 import com.andrerinas.openheadunit.bike.model.DtcDictionary
@@ -26,7 +27,8 @@ data class DemoFrame(
     val dtcCodes: List<DtcCode>,
     val milOn: Boolean,
     val rawPids: List<RawPidEntry>,
-    val supportedPids: Set<String>
+    val supportedPids: Set<String>,
+    val advanced: AdvancedTelemetry = AdvancedTelemetry()
 )
 
 /**
@@ -200,6 +202,38 @@ class DemoTelemetrySource {
         }
         tickCounter++
 
+        val demoAdv = AdvancedTelemetry(
+            timingAdvanceDeg = 12f + (sin(elapsedSec * 0.7) * 8.0).toFloat(),
+            stftPct = (sin(elapsedSec * 1.1) * 2.5).toFloat(),
+            ltftPct = 1.6f,
+            baroKpa = 99,
+            altitudeM = BikeCalculations.estimateAltitudeMeters(99),
+            runTimeSec = elapsedSec.toInt(),
+            fuelSystemStatus = if (coolantTempC >= 55f) "Closed Loop" else "Open Loop",
+            commandedLambda = if (currentThrottle > 70f) 0.90f else 1.00f,
+            widebandO2Lambda = if (currentThrottle > 70f) 0.91f else 1.00f,
+            widebandO2VoltageV = 4.98f,
+            absLoadPct = (loadPct * 0.92f).coerceIn(0f, 100f),
+            relThrottlePct = (currentThrottle - 2f).coerceAtLeast(0f),
+            injectionTimingDeg = (sin(elapsedSec * 0.5) * 3.0).toFloat(),
+            evapPurgePct = if (coolantTempC > 65f) 18.0f else 0.0f,
+            narrowbandO2VoltageV = 0.45f + (sin(elapsedSec * 2.0) * 0.35).toFloat(),
+            narrowbandO2TrimPct = 0.0f,
+            cmdThrottlePct = currentThrottle.coerceIn(0f, 100f),
+            oilTempC = (coolantTempC + 6f).roundToInt(),
+            mapKpa = (34f + currentThrottle * 0.65f).roundToInt().coerceIn(25, 101),
+            distSinceClearKm = 5886,
+            timeSinceClearMin = 9008,
+            warmupsSinceClear = 255,
+            distMilOnKm = 0,
+            timeMilOnMin = 0,
+            fuelTypeLabel = "Petrol",
+            obdStandardLabel = "EOBD/OBD-II",
+            secAirStatusHex = "0x04",
+            o2SensorsHex = "0x01",
+            monitorCycleLabel = "Ready"
+        )
+
         return DemoFrame(
             rpm = rpmInt,
             speedKmh = currentSpeedKmh,
@@ -214,7 +248,8 @@ class DemoTelemetrySource {
             dtcCodes = dtcs,
             milOn = faultOn,
             rawPids = cachedRawPids,
-            supportedPids = SUPPORTED_PIDS
+            supportedPids = SUPPORTED_PIDS,
+            advanced = demoAdv
         )
     }
 

@@ -13,7 +13,7 @@ object BikeCalculations {
     private const val KMH_TO_MPH = 0.621371f
     private const val KML_TO_US_MPG = 2.3521458f
     private const val STOICH_AIR_FUEL_GASOLINE = 14.7f
-    private const val GASOLINE_GRAMS_PER_LITER = 740f
+    private const val GASOLINE_GRAMS_PER_LITER = 745f
     private const val GEAR_HYSTERESIS_FACTOR = 0.10f
 
     // Typical 6-speed motorcycle RPM per km/h ratios (e.g. 300-650cc class).
@@ -140,6 +140,103 @@ object BikeCalculations {
             }
         }
         return kmL.coerceIn(0f, 99.9f)
+    }
+
+    /**
+     * Exact instantaneous fuel flow rate in liters/hour using MAF (g/s), commanded Lambda (0144),
+     * and STFT/LTFT fuel trims (0106/0107). Returns real idle fuel burn even when stationary.
+     */
+    fun estimateFuelFlowLph(
+        mafGps: Float,
+        speedKmh: Float,
+        throttlePct: Float,
+        baselineKmL: Float,
+        cmdLambda: Float? = null,
+        stftPct: Float? = null,
+        ltftPct: Float? = null
+    ): Float {
+        if (mafGps.isFinite() && mafGps > 0.08f) {
+            val effLambda = (cmdLambda ?: 1.0f).let { if (it.isFinite()) it.coerceIn(0.70f, 1.35f) else 1.0f }
+            val totalTrimPct = ((stftPct ?: 0f) + (ltftPct ?: 0f)).let { if (it.isFinite()) it.coerceIn(-30f, 35f) else 0f }
+            val trimMultiplier = 1f + (totalTrimPct / 100f)
+            val fuelGramsPerSec = (mafGps / (STOICH_AIR_FUEL_GASOLINE * effLambda)) * trimMultiplier
+            return ((fuelGramsPerSec * 3600f) / GASOLINE_GRAMS_PER_LITER).coerceIn(0f, 25f)
+        }
+        // Fallback when MAF is missing: throttle-based estimate while moving, small idle burn when stopped.
+        val safeBaseline = if (baselineKmL.isFinite() && baselineKmL > 0f) baselineKmL else 28.0f
+        if (speedKmh < 2.0f) return 0.35f
+        val estKmL = estimateFuelKmL(speedKmh, 0f, throttlePct, safeBaseline)
+        return if (estKmL > 0.5f) (speedKmh / estKmL).coerceIn(0f, 25f) else 0.35f
+    }
+
+    /**
+     * Calculates cumulative exact trip fuel economy (`totalDistanceKm / totalFuelUsedL`) when
+     * sufficient real trip data has accumulated; falls back smoothly otherwise.
+     */
+    fun exactTripAvgKmL(
+        tripDistanceKm: Float,
+        tripFuelUsedL: Float,
+        instantKmL: Float,
+        baselineKmL: Float
+    ): Float {
+        if (tripDistanceKm.isFinite() && tripFuelUsedL.isFinite() && tripDistanceKm >= 0.05f && tripFuelUsedL >= 0.002f) {
+            return (tripDistanceKm / tripFuelUsedL).coerceIn(1.0f, 99.9f)
+        }
+        if (instantKmL.isFinite() && instantKmL > 1f) return instantKmL.coerceIn(1.0f, 99.9f)
+        return if (baselineKmL.isFinite() && baselineKmL > 0f) baselineKmL else 28.0f
+    }
+
+    /** Estimates elevation in meters from barometric pressure (kPa) using the ISA formula. */
+    fun estimateAltitudeMeters(baroKpa: Int?): Int? {
+        if (baroKpa == null || baroKpa !in 30..115) return null
+        val ratio = baroKpa.toDouble() / 101.325
+        return (44330.0 * (1.0 - Math.pow(ratio, 1.0 / 5.255))).roundToInt()
+    }
+
+    /** Decodes Mode 01 PID 03 fuel system status byte A. */
+    fun decodeFuelSystemStatus(code: Int?): String? = when (code) {
+        null -> null
+        0x01 -> "Open Loop"
+        0x02 -> "Closed Loop"
+        0x04 -> "Open (Load)"
+        0x08 -> "Open (Fault)"
+        0x10 -> "Closed (Flt)"
+        else -> String.format(Locale.US, "0x%02X", code and 0xFF)
+    }
+
+    /** Decodes Mode 01 PID 51 fuel type byte. */
+    fun decodeFuelType(code: Int?): String? = when (code) {
+        null -> null
+        1 -> "Petrol"
+        2 -> "Methanol"
+        3 -> "Ethanol"
+        4 -> "Diesel"
+        5 -> "LPG"
+        6 -> "CNG"
+        17 -> "Bifuel Gas"
+        else -> "Type $code"
+    }
+
+    /** Decodes Mode 01 PID 1C OBD compliance standard byte. */
+    fun decodeObdStandard(code: Int?): String? = when (code) {
+        null -> null
+        1 -> "OBD-II CARB"
+        2 -> "OBD EPA"
+        3 -> "OBD + OBD-II"
+        6 -> "EOBD"
+        7 -> "EOBD/OBD-II"
+        9 -> "EOBD/JOBD"
+        else -> "STD $code"
+    }
+
+    /** Formats engine run time in seconds as `mm:ss` or `h:mm:ss`. */
+    fun formatRunTime(totalSec: Int?): String {
+        if (totalSec == null || totalSec < 0) return "--"
+        val h = totalSec / 3600
+        val m = (totalSec % 3600) / 60
+        val s = totalSec % 60
+        return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+        else String.format(Locale.US, "%02d:%02d", m, s)
     }
 
     /** Estimates remaining range in km from average economy, tank capacity, and trip distance. */

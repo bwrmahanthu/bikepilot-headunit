@@ -134,4 +134,24 @@ class Elm327ProtocolTest {
         assertFalse(Elm327Protocol.isClearDtcSuccess("NO DATA\r>"))
         assertFalse(Elm327Protocol.isClearDtcSuccess("ERROR\r>"))
     }
+
+    @Test
+    fun parseScram411AdvancedPids() {
+        assertEquals(5.0f, Elm327Protocol.parseTimingAdvance("410E8A")!!, 0.05f)
+        assertEquals(0.0f, Elm327Protocol.parseFuelTrim("410680", 0x06)!!, 0.05f)
+        assertEquals(0.0f, Elm327Protocol.parseFuelTrim("410780", 0x07)!!, 0.05f)
+        assertEquals(101, Elm327Protocol.parseBaroPressure("413365"))
+        assertEquals(0x01, Elm327Protocol.parseFuelSystemStatus("41030101"))
+        assertEquals(1.0f, Elm327Protocol.parseCommandedLambda("41448000")!!, 0.01f)
+        val wb = Elm327Protocol.parseWidebandO2("412480009FD7")!!
+        assertEquals(1.0f, wb.first, 0.01f)
+        assertEquals(4.99f, wb.second, 0.05f)
+        assertEquals(5886, Elm327Protocol.parseDistanceKm("413116FE", 0x31))
+        assertEquals(9008, Elm327Protocol.parseMinutes("414E2330", 0x4E))
+        assertEquals(255, Elm327Protocol.parseWarmups("4130FF"))
+        assertEquals(1, Elm327Protocol.parseSingleByte("415101", 0x51))
+        assertEquals(0, Elm327Protocol.parseOilTemp("415C28"))
+        assertEquals(0.0f, Elm327Protocol.parseInjectionTiming("415D6900")!!, 0.05f)
+        assertEquals("Ready", Elm327Protocol.parseMonitorCycleStatus("414100076000"))
+    }
 }

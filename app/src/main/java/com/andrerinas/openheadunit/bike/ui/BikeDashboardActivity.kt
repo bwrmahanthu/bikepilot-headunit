@@ -50,6 +50,7 @@ import com.andrerinas.openheadunit.app.SurfaceActivity
 import com.andrerinas.openheadunit.bike.aa.AaConnectionState
 import com.andrerinas.openheadunit.bike.aa.AaHostState
 import com.andrerinas.openheadunit.bike.aa.EmbeddedProjectionController
+import com.andrerinas.openheadunit.bike.model.AdvancedPidItem
 import com.andrerinas.openheadunit.bike.model.BikeCalculations
 import com.andrerinas.openheadunit.bike.model.BikeTelemetry
 import com.andrerinas.openheadunit.bike.model.DtcCode
@@ -81,6 +82,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     private enum class Tab {
         DASHBOARD,
         CLUSTER,
+        ADVANCED_CLUSTER,
         NAVIGATION,
         TELEMETRY,
         MEDIA,
@@ -133,10 +135,26 @@ class BikeDashboardActivity : SurfaceActivity() {
     // Tab root views
     private lateinit var viewTabDashboard: View
     private lateinit var viewTabCluster: View
+    private lateinit var viewTabAdvCluster: View
     private lateinit var viewTabTelemetry: View
     private lateinit var viewTabMedia: View
     private lateinit var viewTabDiagnostics: View
     private lateinit var viewTabSettings: View
+
+    // Advanced Cluster views
+    private lateinit var tvAdvSumRpm: TextView
+    private lateinit var tvAdvSumSpeed: TextView
+    private lateinit var tvAdvSumAvgFuel: TextView
+    private lateinit var tvAdvSumInstFuel: TextView
+    private lateinit var tvAdvSumFuelUsed: TextView
+    private lateinit var tvAdvSumAlt: TextView
+    private lateinit var advClusterGridContainer: LinearLayout
+    private lateinit var tvAdvClusterEmpty: TextView
+    private lateinit var advPidPickerContainer: LinearLayout
+    private lateinit var tvAdvPidsCount: TextView
+    private var enabledAdvPids: MutableSet<AdvancedPidItem> = LinkedHashSet()
+    private val advCardViews = LinkedHashMap<AdvancedPidItem, View>()
+    private val advPickerChips = LinkedHashMap<AdvancedPidItem, TextView>()
 
     // Cluster views
     private lateinit var clusterRpmBar: CurvedRpmBarView
@@ -472,10 +490,23 @@ class BikeDashboardActivity : SurfaceActivity() {
 
         viewTabDashboard = findViewById(R.id.view_tab_dashboard)
         viewTabCluster = findViewById(R.id.view_tab_cluster)
+        viewTabAdvCluster = findViewById(R.id.view_tab_adv_cluster)
         viewTabTelemetry = findViewById(R.id.view_tab_telemetry)
         viewTabMedia = findViewById(R.id.view_tab_media)
         viewTabDiagnostics = findViewById(R.id.view_tab_diagnostics)
         viewTabSettings = findViewById(R.id.view_tab_settings)
+
+        // Advanced Cluster
+        tvAdvSumRpm = findViewById(R.id.tv_adv_sum_rpm)
+        tvAdvSumSpeed = findViewById(R.id.tv_adv_sum_speed)
+        tvAdvSumAvgFuel = findViewById(R.id.tv_adv_sum_avg_fuel)
+        tvAdvSumInstFuel = findViewById(R.id.tv_adv_sum_inst_fuel)
+        tvAdvSumFuelUsed = findViewById(R.id.tv_adv_sum_fuel_used)
+        tvAdvSumAlt = findViewById(R.id.tv_adv_sum_alt)
+        advClusterGridContainer = findViewById(R.id.adv_cluster_grid_container)
+        tvAdvClusterEmpty = findViewById(R.id.tv_adv_cluster_empty)
+        advPidPickerContainer = findViewById(R.id.adv_pid_picker_container)
+        tvAdvPidsCount = findViewById(R.id.tv_adv_pids_count)
 
         // Cluster
         clusterRpmBar = findViewById(R.id.cluster_rpm_bar)
@@ -605,6 +636,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         // Left-side text content clears notch while map stays tight to the edge.
         viewTabDashboard.setPadding(maxOf(pad4, safeL), pad4, maxOf(pad4, safeR), pad4)
         viewTabCluster.setPadding(safeL, 0, safeR, 0)
+        viewTabAdvCluster.setPadding(maxOf(pad8, safeL), pad6, maxOf(pad8, safeR), pad6)
         viewTabTelemetry.setPadding(maxOf(pad8, safeL), pad6, maxOf(pad8, safeR), pad6)
         viewTabMedia.setPadding(maxOf(pad10, safeL), pad10, maxOf(pad10, safeR), pad10)
         viewTabDiagnostics.setPadding(maxOf(pad8, safeL), pad6, maxOf(pad8, safeR), pad6)
@@ -612,8 +644,9 @@ class BikeDashboardActivity : SurfaceActivity() {
 
         val chipLp = aaNavChipsRow.layoutParams as? FrameLayout.LayoutParams
         if (chipLp != null) {
-            chipLp.leftMargin = maxOf((5f * d).toInt(), safeL + (4f * d).toInt())
-            chipLp.topMargin = (5f * d).toInt()
+            // Generous top/left inset so circular Fit/Fill & Split View buttons never clip the bezel/top border.
+            chipLp.leftMargin = maxOf((12f * d).toInt(), safeL + (10f * d).toInt())
+            chipLp.topMargin = (14f * d).toInt()
             aaNavChipsRow.layoutParams = chipLp
         }
     }
@@ -633,6 +666,13 @@ class BikeDashboardActivity : SurfaceActivity() {
                 findViewById(R.id.tab_ind_cluster),
                 findViewById(R.id.tab_icon_cluster),
                 findViewById(R.id.tab_label_cluster)
+            ),
+            NavTabViews(
+                Tab.ADVANCED_CLUSTER,
+                findViewById(R.id.tab_adv_cluster),
+                findViewById(R.id.tab_ind_adv_cluster),
+                findViewById(R.id.tab_icon_adv_cluster),
+                findViewById(R.id.tab_label_adv_cluster)
             ),
             NavTabViews(
                 Tab.NAVIGATION,
@@ -1015,6 +1055,238 @@ class BikeDashboardActivity : SurfaceActivity() {
             etProfileSpeedScale.setText("100.0")
             etProfileSpeedOffset.setText("0.0")
         }
+
+        setupAdvancedPidSelector()
+    }
+
+    private fun setupAdvancedPidSelector() {
+        enabledAdvPids = AdvancedPidItem.decodeEnabled(settings.bikeAdvancedClusterPidsCsv).toMutableSet()
+        rebuildAdvPidPickerChips()
+        rebuildAdvClusterGrid()
+
+        findViewById<View>(R.id.btn_adv_pids_all).setOnClickListener {
+            enabledAdvPids = AdvancedPidItem.entries.toMutableSet()
+            persistAndRefreshAdvPids()
+        }
+        findViewById<View>(R.id.btn_adv_pids_live).setOnClickListener {
+            enabledAdvPids = AdvancedPidItem.entries.filter { it.isLive }.toMutableSet()
+            persistAndRefreshAdvPids()
+        }
+        findViewById<View>(R.id.btn_adv_pids_none).setOnClickListener {
+            enabledAdvPids.clear()
+            persistAndRefreshAdvPids()
+        }
+    }
+
+    private fun persistAndRefreshAdvPids() {
+        settings.bikeAdvancedClusterPidsCsv = AdvancedPidItem.encodeEnabled(enabledAdvPids)
+        updateAdvPidPickerChipStyles()
+        rebuildAdvClusterGrid()
+        renderAdvancedCluster(latestTelemetry, currentProfile)
+    }
+
+    private fun rebuildAdvPidPickerChips() {
+        advPidPickerContainer.removeAllViews()
+        advPickerChips.clear()
+        val d = resources.displayMetrics.density
+        val padH = (8f * d).toInt()
+        val chipH = (30f * d).toInt()
+        val margin = (3f * d).toInt()
+        val cols = 3
+        val items = AdvancedPidItem.entries
+        var row: LinearLayout? = null
+        for ((idx, item) in items.withIndex()) {
+            if (idx % cols == 0) {
+                row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                advPidPickerContainer.addView(row)
+            }
+            val chip = TextView(this).apply {
+                text = "${item.label}  ·  ${item.pidCode}"
+                textSize = 9.2f
+                typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(padH, 0, padH, 0)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(0, chipH, 1f).apply {
+                    setMargins(margin, margin, margin, margin)
+                }
+                setOnClickListener {
+                    if (enabledAdvPids.contains(item)) {
+                        enabledAdvPids.remove(item)
+                    } else {
+                        enabledAdvPids.add(item)
+                    }
+                    persistAndRefreshAdvPids()
+                }
+            }
+            advPickerChips[item] = chip
+            row?.addView(chip)
+        }
+        // Pad last row so chip widths remain equal.
+        val rem = items.size % cols
+        if (rem != 0 && row != null) {
+            repeat(cols - rem) {
+                val spacer = View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, chipH, 1f).apply {
+                        setMargins(margin, margin, margin, margin)
+                    }
+                }
+                row.addView(spacer)
+            }
+        }
+        updateAdvPidPickerChipStyles()
+    }
+
+    private fun updateAdvPidPickerChipStyles() {
+        val activeText = ContextCompat.getColor(this, R.color.bike_bg)
+        val inactiveText = ContextCompat.getColor(this, R.color.bike_text_muted)
+        for ((item, chip) in advPickerChips) {
+            val on = enabledAdvPids.contains(item)
+            chip.setBackgroundResource(if (on) R.drawable.bike_btn_primary else R.drawable.bike_btn_secondary)
+            chip.setTextColor(if (on) activeText else inactiveText)
+        }
+        tvAdvPidsCount.text = "${enabledAdvPids.size} / ${AdvancedPidItem.entries.size} shown"
+    }
+
+    private fun rebuildAdvClusterGrid() {
+        advClusterGridContainer.removeAllViews()
+        advCardViews.clear()
+        val selected = AdvancedPidItem.entries.filter { enabledAdvPids.contains(it) }
+        tvAdvClusterEmpty.visibility = if (selected.isEmpty()) View.VISIBLE else View.GONE
+        if (selected.isEmpty()) return
+
+        val inflater = LayoutInflater.from(this)
+        val cols = 4
+        var row: LinearLayout? = null
+        for ((idx, item) in selected.withIndex()) {
+            if (idx % cols == 0) {
+                row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    isBaselineAligned = false
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                advClusterGridContainer.addView(row)
+            }
+            val card = inflater.inflate(R.layout.item_bike_adv_pid_card, row, false)
+            card.findViewById<TextView>(R.id.tv_adv_card_label).text = item.label
+            card.findViewById<TextView>(R.id.tv_adv_card_pid).text = item.pidCode
+            advCardViews[item] = card
+            row?.addView(card)
+        }
+        val rem = selected.size % cols
+        if (rem != 0 && row != null) {
+            val margin = (3f * resources.displayMetrics.density).toInt()
+            repeat(cols - rem) {
+                val spacer = View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply {
+                        setMargins(margin, margin, margin, margin)
+                    }
+                }
+                row.addView(spacer)
+            }
+        }
+    }
+
+    private fun renderAdvancedCluster(t: BikeTelemetry, profile: VehicleProfile) {
+        val adv = t.advanced
+        tvAdvSumRpm.text = t.rpm.toString()
+        tvAdvSumSpeed.text = "${BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)} ${profile.speedUnit.label}"
+        val avgFmt = BikeCalculations.formatFuel(t.avgFuelKmL, profile.fuelUnit)
+        val instFmt = BikeCalculations.formatFuel(t.instantFuelKmL, profile.fuelUnit)
+        tvAdvSumAvgFuel.text = if (avgFmt == "--") "--" else "$avgFmt ${profile.fuelUnit.label}"
+        tvAdvSumInstFuel.text = if (instFmt == "--") "--" else "$instFmt ${profile.fuelUnit.label}"
+        tvAdvSumFuelUsed.text = String.format(Locale.US, "%.2f L", t.tripFuelUsedL)
+        tvAdvSumAlt.text = adv.altitudeM?.let { "$it m" } ?: "-- m"
+
+        for ((item, card) in advCardViews) {
+            val tvVal = card.findViewById<TextView>(R.id.tv_adv_card_value)
+            val tvSub = card.findViewById<TextView>(R.id.tv_adv_card_sub)
+            val (valueStr, subStr) = when (item) {
+                AdvancedPidItem.TIMING_ADVANCE ->
+                    (adv.timingAdvanceDeg?.let { String.format(Locale.US, "%+.1f°", it) } ?: "--") to "before TDC"
+                AdvancedPidItem.STFT ->
+                    (adv.stftPct?.let { String.format(Locale.US, "%+.1f%%", it) } ?: "--") to "short-term trim"
+                AdvancedPidItem.LTFT ->
+                    (adv.ltftPct?.let { String.format(Locale.US, "%+.1f%%", it) } ?: "--") to "long-term trim"
+                AdvancedPidItem.BARO_KPA ->
+                    (adv.baroKpa?.let { "$it kPa" } ?: "--") to "ambient pressure"
+                AdvancedPidItem.ALTITUDE_M ->
+                    (adv.altitudeM?.let { "$it m" } ?: "--") to "from baro 0133"
+                AdvancedPidItem.ENGINE_RUN_TIME ->
+                    BikeCalculations.formatRunTime(adv.runTimeSec) to "since start"
+                AdvancedPidItem.FUEL_SYSTEM ->
+                    (adv.fuelSystemStatus ?: "--") to ""
+                AdvancedPidItem.CMD_LAMBDA ->
+                    (adv.commandedLambda?.let { String.format(Locale.US, "%.2f λ", it) } ?: "--") to
+                        (adv.commandedLambda?.let { String.format(Locale.US, "AFR %.1f:1", it * 14.7f) } ?: "")
+                AdvancedPidItem.WB_O2_LAMBDA ->
+                    (adv.widebandO2Lambda?.let { String.format(Locale.US, "%.2f λ", it) } ?: "--") to
+                        (adv.widebandO2VoltageV?.let { String.format(Locale.US, "%.2f V", it) } ?: "")
+                AdvancedPidItem.ABS_LOAD ->
+                    (adv.absLoadPct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--") to ""
+                AdvancedPidItem.REL_THROTTLE ->
+                    (adv.relThrottlePct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--") to "zero-adjusted"
+                AdvancedPidItem.INJ_TIMING ->
+                    (adv.injectionTimingDeg?.let { String.format(Locale.US, "%.1f°", it) } ?: "--") to ""
+                AdvancedPidItem.EVAP_PURGE ->
+                    (adv.evapPurgePct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--") to ""
+                AdvancedPidItem.NB_O2_S1 ->
+                    (adv.narrowbandO2VoltageV?.let { String.format(Locale.US, "%.3f V", it) } ?: "--") to
+                        (adv.narrowbandO2TrimPct?.let { String.format(Locale.US, "trim %+.1f%%", it) } ?: "")
+                AdvancedPidItem.CMD_THROTTLE ->
+                    (adv.cmdThrottlePct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--") to ""
+                AdvancedPidItem.OIL_TEMP ->
+                    (adv.oilTempC?.let { BikeCalculations.formatTemp(it, profile.tempUnit) } ?: "--") to ""
+                AdvancedPidItem.MAP_KPA ->
+                    (adv.mapKpa?.let { "$it kPa" } ?: "--") to "manifold pressure"
+                AdvancedPidItem.MAF_GPS ->
+                    (if (t.mafGps > 0f) String.format(Locale.US, "%.2f g/s", t.mafGps) else "--") to "airflow"
+                AdvancedPidItem.INST_FUEL ->
+                    (if (instFmt == "--") "--" else "$instFmt ${profile.fuelUnit.label}") to "live economy"
+                AdvancedPidItem.FUEL_USED ->
+                    String.format(Locale.US, "%.3f L", t.tripFuelUsedL) to "trip cumulative"
+                AdvancedPidItem.DIST_SINCE_CLEAR ->
+                    (adv.distSinceClearKm?.let { String.format(Locale.US, "%,d km", it) } ?: "--") to "since DTC clear"
+                AdvancedPidItem.TIME_SINCE_CLEAR ->
+                    (adv.timeSinceClearMin?.let { String.format(Locale.US, "%.1f hrs", it / 60f) } ?: "--") to
+                        (adv.timeSinceClearMin?.let { "$it min" } ?: "")
+                AdvancedPidItem.WARMUPS_SINCE_CLEAR ->
+                    (adv.warmupsSinceClear?.toString() ?: "--") to "max 255"
+                AdvancedPidItem.DIST_MIL_ON ->
+                    (adv.distMilOnKm?.let { "$it km" } ?: "--") to "check engine on"
+                AdvancedPidItem.TIME_MIL_ON ->
+                    (adv.timeMilOnMin?.let { "$it min" } ?: "--") to "check engine on"
+                AdvancedPidItem.FUEL_TYPE ->
+                    (adv.fuelTypeLabel ?: "--") to ""
+                AdvancedPidItem.OBD_STANDARD ->
+                    (adv.obdStandardLabel ?: "--") to ""
+                AdvancedPidItem.SEC_AIR_STATUS ->
+                    (adv.secAirStatusHex ?: "--") to ""
+                AdvancedPidItem.O2_SENSORS ->
+                    (adv.o2SensorsHex ?: "--") to ""
+                AdvancedPidItem.MONITOR_CYCLE ->
+                    (adv.monitorCycleLabel ?: "--") to "this drive cycle"
+            }
+            tvVal.text = valueStr
+            if (subStr.isNotEmpty()) {
+                tvSub.text = subStr
+                tvSub.visibility = View.VISIBLE
+            } else {
+                tvSub.visibility = View.GONE
+            }
+        }
     }
 
     private fun updateSpeedCalPreview() {
@@ -1198,10 +1470,15 @@ class BikeDashboardActivity : SurfaceActivity() {
 
         viewTabDashboard.visibility = if (tab == Tab.DASHBOARD) View.VISIBLE else View.GONE
         viewTabCluster.visibility = if (tab == Tab.CLUSTER) View.VISIBLE else View.GONE
+        viewTabAdvCluster.visibility = if (tab == Tab.ADVANCED_CLUSTER) View.VISIBLE else View.GONE
         viewTabTelemetry.visibility = if (tab == Tab.TELEMETRY) View.VISIBLE else View.GONE
         viewTabMedia.visibility = if (tab == Tab.MEDIA) View.VISIBLE else View.GONE
         viewTabDiagnostics.visibility = if (tab == Tab.DIAGNOSTICS) View.VISIBLE else View.GONE
         viewTabSettings.visibility = if (tab == Tab.SETTINGS) View.VISIBLE else View.GONE
+
+        if (tab == Tab.ADVANCED_CLUSTER) {
+            renderAdvancedCluster(latestTelemetry, currentProfile)
+        }
 
         // Keep the single persistent AA projection host mounted; NEVER use GONE or removeView.
         if (tab == Tab.DASHBOARD || tab == Tab.NAVIGATION) {
@@ -1503,6 +1780,11 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
         tvClusterTemp.setTextColor(clusterTempColor)
         tvClusterAvgFuel.text = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
+
+        // Advanced Cluster tab updates
+        if (activeTab == Tab.ADVANCED_CLUSTER) {
+            renderAdvancedCluster(t, profile)
+        }
 
         // Diagnostics tab updates
         if (activeTab == Tab.DIAGNOSTICS) {
