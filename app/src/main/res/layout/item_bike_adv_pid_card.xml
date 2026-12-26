@@ -5,12 +5,12 @@
     android:layout_margin="3dp"
     android:layout_weight="1"
     android:background="@drawable/bike_card_bg"
-    android:minHeight="62dp"
+    android:minHeight="76dp"
     android:orientation="vertical"
-    android:paddingLeft="10dp"
-    android:paddingTop="8dp"
-    android:paddingRight="10dp"
-    android:paddingBottom="8dp">
+    android:paddingLeft="11dp"
+    android:paddingTop="9dp"
+    android:paddingRight="11dp"
+    android:paddingBottom="9dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -28,7 +28,7 @@
             android:maxLines="1"
             android:text="TIMING ADV"
             android:textColor="@color/bike_text_muted"
-            android:textSize="8.5sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -39,7 +39,7 @@
             android:maxLines="1"
             android:text="010E"
             android:textColor="@color/bike_text_subtle"
-            android:textSize="7.5sp"
+            android:textSize="9sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -47,26 +47,26 @@
         android:id="@+id/tv_adv_card_value"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="5dp"
         android:ellipsize="end"
         android:fontFeatureSettings="tnum"
         android:includeFontPadding="false"
         android:maxLines="1"
         android:text="--"
         android:textColor="@color/bike_text_primary"
-        android:textSize="17sp"
+        android:textSize="23sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/tv_adv_card_sub"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="3dp"
         android:ellipsize="end"
         android:fontFeatureSettings="tnum"
         android:maxLines="1"
         android:text=""
         android:textColor="@color/bike_text_muted"
-        android:textSize="8.5sp"
+        android:textSize="10.5sp"
         android:visibility="gone" />
 </LinearLayout>

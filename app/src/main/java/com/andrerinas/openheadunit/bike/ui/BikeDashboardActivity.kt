@@ -177,10 +177,10 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var clusterRpmBar: CurvedRpmBarView
     private lateinit var tvClusterSpeed: TextView
     private lateinit var tvClusterSpeedUnit: TextView
+    private lateinit var tvClusterGear: TextView
     private lateinit var tvClusterThrottle: TextView
     private lateinit var tvClusterOdometer: TextView
     private lateinit var tvClusterTrip1: TextView
-    private lateinit var tvClusterAbs: TextView
     private lateinit var tvClusterBattery: TextView
     private lateinit var tvClusterTemp: TextView
     private lateinit var tvClusterAvgFuel: TextView
@@ -583,10 +583,10 @@ class BikeDashboardActivity : SurfaceActivity() {
         clusterRpmBar = findViewById(R.id.cluster_rpm_bar)
         tvClusterSpeed = findViewById(R.id.tv_cluster_speed)
         tvClusterSpeedUnit = findViewById(R.id.tv_cluster_speed_unit)
+        tvClusterGear = findViewById(R.id.tv_cluster_gear)
         tvClusterThrottle = findViewById(R.id.tv_cluster_throttle)
         tvClusterOdometer = findViewById(R.id.tv_cluster_odometer)
         tvClusterTrip1 = findViewById(R.id.tv_cluster_trip1)
-        tvClusterAbs = findViewById(R.id.tv_cluster_abs)
         tvClusterBattery = findViewById(R.id.tv_cluster_battery)
         tvClusterTemp = findViewById(R.id.tv_cluster_temp)
         tvClusterAvgFuel = findViewById(R.id.tv_cluster_avg_fuel)
@@ -1937,6 +1937,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         if (gearDisplay != lastGearStr) {
             lastGearStr = gearDisplay
             tvGearValue.text = gearDisplay
+            tvClusterGear.text = gearDisplay
         }
 
         val scoreStr = String.format(Locale.US, "%.1f", t.rideScore)
@@ -2043,7 +2044,6 @@ class BikeDashboardActivity : SurfaceActivity() {
         val odoDisplay = BikeCalculations.convertSpeed(t.odometerKm.coerceAtLeast(0f), profile.speedUnit).toInt()
         tvClusterOdometer.text = "$odoDisplay $distSuffix"
         tvClusterTrip1.text = "${BikeCalculations.formatDistance(t.tripDistanceKm, profile.speedUnit)} $distSuffix"
-        tvClusterAbs.text = t.advanced.absLoadPct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--%"
         tvClusterBattery.text = String.format(Locale.US, "%.1f V", t.batteryVoltageV)
         val batteryColor = when {
             t.batteryVoltageV <= 0.1f || t.batteryVoltageV <= 11.8f ->
