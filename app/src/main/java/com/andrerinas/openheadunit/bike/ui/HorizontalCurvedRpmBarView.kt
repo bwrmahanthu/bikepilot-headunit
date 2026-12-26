@@ -286,13 +286,19 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
         val minorTickLen = 3.5f * density
         val labelOffset = barHalfH + tickGap + majorTickLen + 9.5f * density
 
-        // Center RPM readout anchors (right under the horizontal run)
-        readoutAnchorX = xLeft + (xRight - xLeft) * 0.56f
-        readoutBaselineY = (h - 14f * density).coerceAtLeast(yTop + barHalfH + 34f * density)
-
-        val rpmSize = (30f * density).coerceIn(22f * density, h * 0.36f)
+        // Center RPM readout cleanly inside the empty space below the horizontal run
+        // with generous clearance from "RPM x 1000" on the left and the card bottom edge.
+        readoutAnchorX = xLeft + (xRight - xLeft) * 0.62f
+        val bandTop = yTop + barHalfH
+        val bandBottom = (h - 7f * density).coerceAtLeast(bandTop + 26f * density)
+        val bandH = bandBottom - bandTop
+        val rpmSize = (28f * density).coerceAtMost(bandH * 0.68f).coerceAtLeast(16f * density)
+        val minBaseline = bandTop + rpmSize * 0.85f
+        val maxBaseline = (bandBottom - 2f * density).coerceAtLeast(minBaseline)
+        readoutBaselineY = (bandTop + bandH * 0.50f + rpmSize * 0.35f)
+            .coerceIn(minBaseline, maxBaseline)
         rpmValuePaint.textSize = rpmSize
-        rpmUnitPaint.textSize = rpmSize * 0.42f
+        rpmUnitPaint.textSize = rpmSize * 0.44f
         val lblTextSize = 11.5f * density
         activeLabelHaloPaint.textSize = lblTextSize
         activeLabelCorePaint.textSize = lblTextSize

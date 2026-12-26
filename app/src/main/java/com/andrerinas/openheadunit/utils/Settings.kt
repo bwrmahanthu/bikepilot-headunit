@@ -3606,6 +3606,13 @@ class Settings(private val context: Context) {
         get() = prefs.getFloat("bike-odometer-km", 0.0f)
         set(value) { prefs.edit().putFloat("bike-odometer-km", value).apply() }
 
+    var bikeTrip1Km: Float
+        get() = prefs.getFloat("bike-trip1-km", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-trip1-km", value).apply() }
+
+    val hasBikeTrip1Km: Boolean
+        get() = prefs.contains("bike-trip1-km")
+
     var bikeTrip2Km: Float
         get() = prefs.getFloat("bike-trip2-km", 0.0f)
         set(value) { prefs.edit().putFloat("bike-trip2-km", value).apply() }
@@ -3613,6 +3620,14 @@ class Settings(private val context: Context) {
     var bikeTripFuelUsedL: Float
         get() = prefs.getFloat("bike-trip-fuel-used-l", 0.0f)
         set(value) { prefs.edit().putFloat("bike-trip-fuel-used-l", value).apply() }
+
+    var bikeAvgFuelKmL: Float
+        get() = prefs.getFloat("bike-avg-fuel-kml", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-avg-fuel-kml", value).apply() }
+
+    var bikeFuelEmaKmL: Float
+        get() = prefs.getFloat("bike-fuel-ema-kml", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-fuel-ema-kml", value).apply() }
 
     var bikeAdvancedClusterPidsCsv: String
         get() = prefs.getString("bike-adv-cluster-pids", "__ALL__") ?: "__ALL__"

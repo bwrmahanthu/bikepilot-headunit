@@ -421,6 +421,7 @@ class BikeDashboardActivity : SurfaceActivity() {
 
     override fun onStop() {
         clockHandler.removeCallbacks(clockRunnable)
+        telemetryRepo.flushPersistentStats()
         projectionController.onStop()
         super.onStop()
     }
@@ -823,7 +824,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun setupDashboardViews() {
-        rpmBarDashboard.setShowRpmReadout(false)
+        rpmBarDashboard.setShowRpmReadout(true)
         findViewById<View>(R.id.card_dash_odo).setOnClickListener {
             showEditOdometerDialog()
         }
