@@ -7,9 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -51,7 +49,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.andrerinas.openheadunit.App
 import com.andrerinas.openheadunit.R
 import com.andrerinas.openheadunit.aap.AapService
-import com.andrerinas.openheadunit.aap.NightOverlayState
 import com.andrerinas.openheadunit.app.SurfaceActivity
 import com.andrerinas.openheadunit.bike.aa.AaConnectionState
 import com.andrerinas.openheadunit.bike.aa.AaHostState
@@ -113,8 +110,7 @@ class BikeDashboardActivity : SurfaceActivity() {
             Toast.LENGTH_SHORT
         ).show()
     }
-    private val themeSkipIds = setOf(R.id.aa_projection_mount, R.id.aa_nav_chips_row, R.id.aa_big_nav_banner)
-    private var latestNavOverlay: NightOverlayState.Navigation? = null
+    private val themeSkipIds = setOf(R.id.aa_projection_mount, R.id.aa_nav_chips_row)
 
     private var activeTab: Tab = Tab.DASHBOARD
     private var navigationFitMode: Settings.VideoFitMode = Settings.VideoFitMode.CONTAIN
@@ -148,11 +144,6 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var btnAaOpenWifiSettings: View
     private lateinit var btnAaOpenAppSettings: View
     private lateinit var aaNavChipsRow: View
-    private lateinit var aaBigNavBanner: View
-    private lateinit var ivBigNavIcon: ImageView
-    private lateinit var tvBigNavDist: TextView
-    private lateinit var tvBigNavTime: TextView
-    private lateinit var tvBigNavRoad: TextView
     private lateinit var chipBackToSplit: View
     private lateinit var chipAaFitMode: ImageView
     private lateinit var aaBorderOverlay: View
@@ -294,7 +285,6 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var etProfileThrMax: EditText
     private lateinit var tvTpsCalPreview: TextView
     private lateinit var switchDataLogging: SwitchCompat
-    private lateinit var switchBigNavBanner: SwitchCompat
     private lateinit var tvExportStatus: TextView
     private lateinit var gearLearnButtonsRow: LinearLayout
     private lateinit var tvGearCalPreview: TextView
@@ -391,7 +381,6 @@ class BikeDashboardActivity : SurfaceActivity() {
         populateProfileEditor(currentProfile)
         refreshObdDeviceSummary()
         applyTab(Tab.DASHBOARD)
-        styleBigNavBanner(settings.bikeLightMode)
         if (settings.bikeLightMode) {
             applyColorTheme(true)
         }
@@ -504,7 +493,6 @@ class BikeDashboardActivity : SurfaceActivity() {
         lastDtcSignature = ""
 
         updateBottomNavStyles(activeTab)
-        styleBigNavBanner(light)
         renderTelemetry(latestTelemetry, currentProfile)
         renderAaState(latestAaState)
         if (activeTab == Tab.DIAGNOSTICS) {
@@ -567,11 +555,6 @@ class BikeDashboardActivity : SurfaceActivity() {
         btnAaOpenWifiSettings = findViewById(R.id.btn_aa_open_wifi_settings)
         btnAaOpenAppSettings = findViewById(R.id.btn_aa_open_app_settings)
         aaNavChipsRow = findViewById(R.id.aa_nav_chips_row)
-        aaBigNavBanner = findViewById(R.id.aa_big_nav_banner)
-        ivBigNavIcon = findViewById(R.id.iv_big_nav_icon)
-        tvBigNavDist = findViewById(R.id.tv_big_nav_dist)
-        tvBigNavTime = findViewById(R.id.tv_big_nav_time)
-        tvBigNavRoad = findViewById(R.id.tv_big_nav_road)
         chipBackToSplit = findViewById(R.id.chip_back_to_split)
         chipAaFitMode = findViewById(R.id.chip_aa_fit_mode)
         aaBorderOverlay = findViewById(R.id.aa_border_overlay)
@@ -690,7 +673,6 @@ class BikeDashboardActivity : SurfaceActivity() {
         etProfileThrMax = findViewById(R.id.et_profile_thr_max)
         tvTpsCalPreview = findViewById(R.id.tv_tps_cal_preview)
         switchDataLogging = findViewById(R.id.switch_data_logging)
-        switchBigNavBanner = findViewById(R.id.switch_big_nav_banner)
         tvExportStatus = findViewById(R.id.tv_export_status)
         gearLearnButtonsRow = findViewById(R.id.gear_learn_buttons_row)
         tvGearCalPreview = findViewById(R.id.tv_gear_cal_preview)
@@ -1095,11 +1077,6 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
         findViewById<View>(R.id.btn_settings_legacy_aa).setOnClickListener {
             projectionController.openLegacyProjectionActivity()
-        }
-        switchBigNavBanner.isChecked = settings.bikeBigNavBanner
-        switchBigNavBanner.setOnCheckedChangeListener { _, isChecked ->
-            settings.bikeBigNavBanner = isChecked
-            renderBigNavBanner()
         }
 
         // Profile editor buttons
@@ -1781,7 +1758,6 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
 
         updateBottomNavStyles(tab)
-        renderBigNavBanner()
     }
 
     private fun updateBottomNavStyles(tab: Tab) {
@@ -1837,21 +1813,6 @@ class BikeDashboardActivity : SurfaceActivity() {
             projectionController.setCornerRadiusDp(10f)
         }
         aaHostContainer.layoutParams = lp
-
-        val d = resources.displayMetrics.density
-        val banLp = aaBigNavBanner.layoutParams as? FrameLayout.LayoutParams
-        if (banLp != null) {
-            if (tab == Tab.NAVIGATION) {
-                banLp.leftMargin = maxOf((80f * d).toInt(), cutoutInsetLeftPx + (74f * d).toInt())
-                banLp.topMargin = (10f * d).toInt()
-                banLp.rightMargin = maxOf((64f * d).toInt(), cutoutInsetRightPx + (58f * d).toInt())
-            } else {
-                banLp.leftMargin = (8f * d).toInt()
-                banLp.topMargin = (8f * d).toInt()
-                banLp.rightMargin = (56f * d).toInt()
-            }
-            aaBigNavBanner.layoutParams = banLp
-        }
     }
 
     private fun observeStateFlows() {
@@ -1921,12 +1882,6 @@ class BikeDashboardActivity : SurfaceActivity() {
                     AapService.aaHostStateFlow.collect { aaState ->
                         latestAaState = aaState
                         renderAaState(aaState)
-                    }
-                }
-                launch {
-                    App.provide(this@BikeDashboardActivity).nightOverlayState.content.collect { overlay ->
-                        latestNavOverlay = overlay.navigation
-                        renderBigNavBanner()
                     }
                 }
             }
@@ -2217,7 +2172,6 @@ class BikeDashboardActivity : SurfaceActivity() {
 
         val connected = state.connectionState == AaConnectionState.CONNECTED
         aaIdleOverlay.visibility = if (connected) View.GONE else View.VISIBLE
-        renderBigNavBanner()
         if (!connected) {
             val statusText = when {
                 hasLocalError -> localAaErrorMessage!!
@@ -2272,91 +2226,6 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvMediaAlbum.text = state.mediaAlbum
         tvMediaState.setText(if (state.isPlaying) R.string.bike_media_playing else R.string.bike_media_paused)
         ivMediaPlayPause.setImageResource(if (state.isPlaying) R.drawable.bike_ic_pause else R.drawable.bike_ic_play)
-    }
-
-    private fun styleBigNavBanner(light: Boolean) {
-        val d = resources.displayMetrics.density
-        val bg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 12f * d
-            if (light) {
-                setColor(Color.parseColor("#F5FFFFFF"))
-                setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.parseColor("#C4C4CC"))
-            } else {
-                setColor(Color.parseColor("#EC070709"))
-                setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.parseColor("#34343B"))
-            }
-        }
-        aaBigNavBanner.background = bg
-        val primary = if (light) Color.parseColor("#0A0A0C") else Color.WHITE
-        val secondary = if (light) Color.parseColor("#3F3F46") else Color.parseColor("#D4D4D8")
-        val roadCol = if (light) Color.parseColor("#18181B") else Color.parseColor("#F4F4F5")
-        tvBigNavDist.setTextColor(primary)
-        tvBigNavTime.setTextColor(secondary)
-        tvBigNavRoad.setTextColor(roadCol)
-        ImageViewCompat.setImageTintList(ivBigNavIcon, ColorStateList.valueOf(primary))
-    }
-
-    private fun renderBigNavBanner() {
-        val nav = latestNavOverlay
-        val show = settings.bikeBigNavBanner &&
-            latestAaState.connectionState == AaConnectionState.CONNECTED &&
-            nav != null &&
-            (activeTab == Tab.DASHBOARD || activeTab == Tab.NAVIGATION)
-        if (!show || nav == null) {
-            aaBigNavBanner.visibility = View.GONE
-            return
-        }
-        ivBigNavIcon.setImageResource(navIconRes(nav.icon))
-        val distM = nav.distanceMeters
-        tvBigNavDist.text = when {
-            distM == null || distM < 0 -> nav.maneuver
-            distM >= 1000 -> String.format(Locale.US, "%.1f km", distM / 1000f)
-            else -> "$distM m"
-        }
-        val secs = nav.timeToManeuverSeconds
-        if (secs != null && secs > 0) {
-            val mins = (secs + 59) / 60
-            tvBigNavTime.text = if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "$mins min"
-            tvBigNavTime.visibility = View.VISIBLE
-        } else {
-            tvBigNavTime.visibility = View.GONE
-        }
-        val roadLine = buildString {
-            if (!nav.road.isNullOrBlank()) {
-                append(nav.road)
-            } else {
-                append(nav.maneuver)
-            }
-            if (!nav.details.isNullOrBlank()) {
-                append(" · ").append(nav.details)
-            }
-        }
-        tvBigNavRoad.text = roadLine
-        aaBigNavBanner.visibility = View.VISIBLE
-    }
-
-    private fun navIconRes(icon: NightOverlayState.NavigationIcon?): Int = when (icon) {
-        NightOverlayState.NavigationIcon.DEPART -> R.drawable.ic_nav_depart
-        NightOverlayState.NavigationIcon.STRAIGHT -> R.drawable.ic_nav_straight
-        NightOverlayState.NavigationIcon.TURN_SLIGHT_LEFT -> R.drawable.ic_nav_turn_slight_left
-        NightOverlayState.NavigationIcon.TURN_LEFT -> R.drawable.ic_nav_turn_left
-        NightOverlayState.NavigationIcon.TURN_SHARP_LEFT -> R.drawable.ic_nav_turn_sharp_left
-        NightOverlayState.NavigationIcon.U_TURN_LEFT -> R.drawable.ic_nav_u_turn_left
-        NightOverlayState.NavigationIcon.RAMP_LEFT -> R.drawable.ic_nav_ramp_left
-        NightOverlayState.NavigationIcon.FORK_LEFT -> R.drawable.ic_nav_fork_left
-        NightOverlayState.NavigationIcon.MERGE -> R.drawable.ic_nav_merge
-        NightOverlayState.NavigationIcon.ROUNDABOUT -> R.drawable.ic_nav_roundabout
-        NightOverlayState.NavigationIcon.TURN_SLIGHT_RIGHT -> R.drawable.ic_nav_turn_slight_right
-        NightOverlayState.NavigationIcon.TURN_RIGHT -> R.drawable.ic_nav_turn_right
-        NightOverlayState.NavigationIcon.TURN_SHARP_RIGHT -> R.drawable.ic_nav_turn_sharp_right
-        NightOverlayState.NavigationIcon.U_TURN_RIGHT -> R.drawable.ic_nav_u_turn_right
-        NightOverlayState.NavigationIcon.RAMP_RIGHT -> R.drawable.ic_nav_ramp_right
-        NightOverlayState.NavigationIcon.FORK_RIGHT -> R.drawable.ic_nav_fork_right
-        NightOverlayState.NavigationIcon.FERRY_BOAT -> R.drawable.ic_nav_ferry_boat
-        NightOverlayState.NavigationIcon.FERRY_TRAIN -> R.drawable.ic_nav_ferry_train
-        NightOverlayState.NavigationIcon.DESTINATION -> R.drawable.ic_nav_destination
-        null -> R.drawable.ic_nav_straight
     }
 
     private fun registerBatteryReceiver() {

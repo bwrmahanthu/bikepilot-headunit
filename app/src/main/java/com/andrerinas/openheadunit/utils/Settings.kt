@@ -3602,10 +3602,6 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean("bike-light-mode", false)
         set(value) { prefs.edit().putBoolean("bike-light-mode", value).apply() }
 
-    var bikeBigNavBanner: Boolean
-        get() = prefs.getBoolean("bike-big-nav-banner", true)
-        set(value) { prefs.edit().putBoolean("bike-big-nav-banner", value).apply() }
-
     var bikeOdometerKm: Float
         get() = prefs.getFloat("bike-odometer-km", 0.0f)
         set(value) { prefs.edit().putFloat("bike-odometer-km", value).apply() }
