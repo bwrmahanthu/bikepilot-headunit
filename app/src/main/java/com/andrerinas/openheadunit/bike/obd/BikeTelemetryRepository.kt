@@ -33,6 +33,7 @@ class BikeTelemetryRepository(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val demoSource = DemoTelemetrySource()
     private val bluetoothSource = Elm327BluetoothSource(context)
+    val dataLogger = BikeDataLogger()
 
     private val _profile = MutableStateFlow(VehicleProfile.fromSettings(settings))
     val profile: StateFlow<VehicleProfile> = _profile.asStateFlow()
@@ -418,6 +419,7 @@ class BikeTelemetryRepository(
                 tripFuelUsedL = tripFuelUsedL,
                 estimatedRangeKm = rangeKm,
                 throttlePct = frame.throttlePct,
+                rawThrottlePct = frame.throttlePct,
                 batteryVoltageV = frame.batteryVoltageV,
                 engineLoadPct = frame.engineLoadPct,
                 intakeTempC = frame.intakeTempC,
@@ -439,6 +441,9 @@ class BikeTelemetryRepository(
             )
         }
         _telemetry.value = snapshot
+        if (settings.bikeDataLoggingEnabled) {
+            dataLogger.recordIfDue(nowMs, snapshot)
+        }
     }
 
     private fun applyObdSample(sample: ObdRawSample, profile: VehicleProfile, nowMs: Long) {
@@ -451,7 +456,8 @@ class BikeTelemetryRepository(
             val rawSpeedKmh = sample.speedKmh?.toFloat()
             val speedKmh = if (rawSpeedKmh != null) profile.calibrateSpeedKmh(rawSpeedKmh) else cur.speedKmh
             val coolant = sample.coolantTempC ?: cur.coolantTempC
-            val throttle = sample.throttlePct ?: cur.throttlePct
+            val rawThrottle = sample.throttlePct ?: cur.rawThrottlePct
+            val throttle = profile.calibrateThrottlePct(rawThrottle)
             val load = sample.engineLoadPct ?: cur.engineLoadPct
             val intake = sample.intakeTempC ?: cur.intakeTempC
             val maf = sample.mafGps ?: cur.mafGps
@@ -544,6 +550,7 @@ class BikeTelemetryRepository(
                 tripFuelUsedL = tripFuelUsedL,
                 estimatedRangeKm = rangeKm,
                 throttlePct = throttle,
+                rawThrottlePct = rawThrottle,
                 batteryVoltageV = voltage,
                 engineLoadPct = load,
                 intakeTempC = intake,
@@ -562,6 +569,9 @@ class BikeTelemetryRepository(
             )
         }
         _telemetry.value = snapshot
+        if (settings.bikeDataLoggingEnabled) {
+            dataLogger.recordIfDue(nowMs, snapshot)
+        }
     }
 
     private fun pushHistoryIfDueLocked(nowMs: Long, rpm: Float, speed: Float, temp: Float, throttle: Float) {

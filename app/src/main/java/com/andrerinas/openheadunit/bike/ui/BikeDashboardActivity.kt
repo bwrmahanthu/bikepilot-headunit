@@ -12,7 +12,10 @@ import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
+import androidx.core.content.FileProvider
+import java.io.File
 import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
@@ -109,10 +112,9 @@ class BikeDashboardActivity : SurfaceActivity() {
     private var cutoutInsetRightPx: Int = 0
     private lateinit var tvTopClock: TextView
     private lateinit var tvTopVehicle: TextView
-    private lateinit var dotObdStatus: View
-    private lateinit var tvObdStatusPill: TextView
-    private lateinit var dotAaStatus: View
-    private lateinit var tvAaStatusPill: TextView
+    private lateinit var bikeSideStatusRail: View
+    private lateinit var ivSideObdStatus: ImageView
+    private lateinit var ivSideAaStatus: ImageView
     private lateinit var tvTopBattery: TextView
 
     // Content & persistent AA host
@@ -162,7 +164,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var tvClusterSpeedUnit: TextView
     private lateinit var tvClusterOdometer: TextView
     private lateinit var tvClusterTrip1: TextView
-    private lateinit var tvClusterTrip2: TextView
+    private lateinit var tvClusterAbs: TextView
     private lateinit var tvClusterBattery: TextView
     private lateinit var tvClusterTemp: TextView
     private lateinit var tvClusterAvgFuel: TextView
@@ -259,6 +261,11 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var etProfileSpeedScale: EditText
     private lateinit var etProfileSpeedOffset: EditText
     private lateinit var tvSpeedCalPreview: TextView
+    private lateinit var etProfileThrMin: EditText
+    private lateinit var etProfileThrMax: EditText
+    private lateinit var tvTpsCalPreview: TextView
+    private lateinit var switchDataLogging: SwitchCompat
+    private lateinit var tvExportStatus: TextView
 
     private var suppressSwitchCallbacks: Boolean = false
     private var protocolSpinnerInitialized: Boolean = false
@@ -467,10 +474,9 @@ class BikeDashboardActivity : SurfaceActivity() {
         bikeBottomNav = findViewById(R.id.bike_bottom_nav)
         tvTopClock = findViewById(R.id.tv_top_clock)
         tvTopVehicle = findViewById(R.id.tv_top_vehicle)
-        dotObdStatus = findViewById(R.id.dot_obd_status)
-        tvObdStatusPill = findViewById(R.id.tv_obd_status_pill)
-        dotAaStatus = findViewById(R.id.dot_aa_status)
-        tvAaStatusPill = findViewById(R.id.tv_aa_status_pill)
+        bikeSideStatusRail = findViewById(R.id.bike_side_status_rail)
+        ivSideObdStatus = findViewById(R.id.iv_side_obd_status)
+        ivSideAaStatus = findViewById(R.id.iv_side_aa_status)
         tvTopBattery = findViewById(R.id.tv_top_battery)
 
         bikeContentArea = findViewById(R.id.bike_content_area)
@@ -514,13 +520,13 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvClusterSpeedUnit = findViewById(R.id.tv_cluster_speed_unit)
         tvClusterOdometer = findViewById(R.id.tv_cluster_odometer)
         tvClusterTrip1 = findViewById(R.id.tv_cluster_trip1)
-        tvClusterTrip2 = findViewById(R.id.tv_cluster_trip2)
+        tvClusterAbs = findViewById(R.id.tv_cluster_abs)
         tvClusterBattery = findViewById(R.id.tv_cluster_battery)
         tvClusterTemp = findViewById(R.id.tv_cluster_temp)
         tvClusterAvgFuel = findViewById(R.id.tv_cluster_avg_fuel)
 
-        findViewById<View>(R.id.pill_obd_status).setOnClickListener { applyTab(Tab.DIAGNOSTICS) }
-        findViewById<View>(R.id.pill_aa_status).setOnClickListener { applyTab(Tab.NAVIGATION) }
+        findViewById<View>(R.id.side_btn_obd_status).setOnClickListener { applyTab(Tab.DIAGNOSTICS) }
+        findViewById<View>(R.id.side_btn_aa_status).setOnClickListener { applyTab(Tab.NAVIGATION) }
         chipBackToSplit.setOnClickListener { applyTab(Tab.DASHBOARD) }
         chipAaFitMode.setOnClickListener {
             val newMode = projectionController.toggleFitMode()
@@ -595,6 +601,11 @@ class BikeDashboardActivity : SurfaceActivity() {
         etProfileSpeedScale = findViewById(R.id.et_profile_speed_scale)
         etProfileSpeedOffset = findViewById(R.id.et_profile_speed_offset)
         tvSpeedCalPreview = findViewById(R.id.tv_speed_cal_preview)
+        etProfileThrMin = findViewById(R.id.et_profile_thr_min)
+        etProfileThrMax = findViewById(R.id.et_profile_thr_max)
+        tvTpsCalPreview = findViewById(R.id.tv_tps_cal_preview)
+        switchDataLogging = findViewById(R.id.switch_data_logging)
+        tvExportStatus = findViewById(R.id.tv_export_status)
     }
 
     private fun setupDisplayCutoutInsets() {
@@ -625,27 +636,28 @@ class BikeDashboardActivity : SurfaceActivity() {
         val safeL = cutoutInsetLeftPx
         val safeR = cutoutInsetRightPx
 
+        bikeSideStatusRail.setPadding(safeL, pad8, 0, pad8)
         bikeTopBar.setPadding(
-            maxOf(pad10, safeL + pad4),
+            pad10,
             bikeTopBar.paddingTop,
             maxOf(pad10, safeR + pad4),
             bikeTopBar.paddingBottom
         )
-        bikeBottomNav.setPadding(safeL, 0, safeR, 0)
+        bikeBottomNav.setPadding(0, 0, safeR, 0)
 
-        // Left-side text content clears notch while map stays tight to the edge.
-        viewTabDashboard.setPadding(maxOf(pad4, safeL), pad4, maxOf(pad4, safeR), pad4)
-        viewTabCluster.setPadding(safeL, 0, safeR, 0)
-        viewTabAdvCluster.setPadding(maxOf(pad8, safeL), pad6, maxOf(pad8, safeR), pad6)
-        viewTabTelemetry.setPadding(maxOf(pad8, safeL), pad6, maxOf(pad8, safeR), pad6)
-        viewTabMedia.setPadding(maxOf(pad10, safeL), pad10, maxOf(pad10, safeR), pad10)
-        viewTabDiagnostics.setPadding(maxOf(pad8, safeL), pad6, maxOf(pad8, safeR), pad6)
-        viewTabSettings.setPadding(safeL, 0, safeR, 0)
+        // Left side is already clear thanks to bikeSideStatusRail; only guard right cutout.
+        viewTabDashboard.setPadding(pad4, pad4, maxOf(pad4, safeR), pad4)
+        viewTabCluster.setPadding(0, 0, safeR, 0)
+        viewTabAdvCluster.setPadding(pad8, pad6, maxOf(pad8, safeR), pad6)
+        viewTabTelemetry.setPadding(pad8, pad6, maxOf(pad8, safeR), pad6)
+        viewTabMedia.setPadding(pad10, pad10, maxOf(pad10, safeR), pad10)
+        viewTabDiagnostics.setPadding(pad8, pad6, maxOf(pad8, safeR), pad6)
+        viewTabSettings.setPadding(0, 0, safeR, 0)
 
         val chipLp = aaNavChipsRow.layoutParams as? FrameLayout.LayoutParams
         if (chipLp != null) {
             // Generous top/left inset so circular Fit/Fill & Split View buttons never clip the bezel/top border.
-            chipLp.leftMargin = maxOf((12f * d).toInt(), safeL + (10f * d).toInt())
+            chipLp.leftMargin = (12f * d).toInt()
             chipLp.topMargin = (14f * d).toInt()
             aaNavChipsRow.layoutParams = chipLp
         }
@@ -772,16 +784,6 @@ class BikeDashboardActivity : SurfaceActivity() {
                 .setNegativeButton(R.string.bike_cancel, null)
                 .setPositiveButton(R.string.bike_reset) { _, _ ->
                     telemetryRepo.resetTrip1()
-                }
-                .show()
-        }
-        findViewById<View>(R.id.cell_cluster_trip2).setOnClickListener {
-            AlertDialog.Builder(this, R.style.DarkAlertDialog)
-                .setTitle(R.string.bike_cluster_reset_trip2_title)
-                .setMessage(R.string.bike_cluster_reset_trip_msg)
-                .setNegativeButton(R.string.bike_cancel, null)
-                .setPositiveButton(R.string.bike_reset) { _, _ ->
-                    telemetryRepo.resetTrip2()
                 }
                 .show()
         }
@@ -1057,6 +1059,90 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
 
         setupAdvancedPidSelector()
+        setupThrottleCalibrationAndExport()
+    }
+
+    private fun setupThrottleCalibrationAndExport() {
+        val tpsWatcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                updateTpsCalPreview()
+            }
+        }
+        etProfileThrMin.addTextChangedListener(tpsWatcher)
+        etProfileThrMax.addTextChangedListener(tpsWatcher)
+
+        findViewById<View>(R.id.btn_tps_set_min).setOnClickListener {
+            val raw = latestTelemetry.rawThrottlePct.coerceIn(0f, 60f)
+            etProfileThrMin.setText(String.format(Locale.US, "%.1f", raw))
+            Toast.makeText(this, "Idle set to ${String.format(Locale.US, "%.1f%%", raw)} — tap Save & Apply", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<View>(R.id.btn_tps_set_max).setOnClickListener {
+            val minV = etProfileThrMin.text.toString().toFloatOrNull() ?: 0f
+            val raw = latestTelemetry.rawThrottlePct.coerceIn(minV + 5f, 100f)
+            etProfileThrMax.setText(String.format(Locale.US, "%.1f", raw))
+            Toast.makeText(this, "Full WOT set to ${String.format(Locale.US, "%.1f%%", raw)} — tap Save & Apply", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<View>(R.id.btn_tps_cal_reset).setOnClickListener {
+            etProfileThrMin.setText("0.0")
+            etProfileThrMax.setText("100.0")
+        }
+
+        switchDataLogging.isChecked = settings.bikeDataLoggingEnabled
+        switchDataLogging.setOnCheckedChangeListener { _, isChecked ->
+            settings.bikeDataLoggingEnabled = isChecked
+        }
+        findViewById<View>(R.id.btn_export_clear).setOnClickListener {
+            telemetryRepo.dataLogger.clear()
+            tvExportStatus.text = "0 rows logged"
+            Toast.makeText(this, "Ride log cleared", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<View>(R.id.btn_export_csv).setOnClickListener {
+            exportRideData(asJson = false)
+        }
+        findViewById<View>(R.id.btn_export_json).setOnClickListener {
+            exportRideData(asJson = true)
+        }
+    }
+
+    private fun updateTpsCalPreview() {
+        val minP = (etProfileThrMin.text.toString().toFloatOrNull() ?: 0f).coerceIn(0f, 60f)
+        val maxP = (etProfileThrMax.text.toString().toFloatOrNull() ?: 100f).coerceIn(minP + 5f, 100f)
+        tvTpsCalPreview.text = String.format(
+            Locale.US,
+            "Raw %.1f%% → 0%%  |  Raw %.1f%% → 100%%  (live raw: %.1f%%)",
+            minP, maxP, latestTelemetry.rawThrottlePct
+        )
+    }
+
+    private fun exportRideData(asJson: Boolean) {
+        val logger = telemetryRepo.dataLogger
+        if (logger.count == 0) {
+            Toast.makeText(this, "No ride data logged yet — connect OBD-II or Demo first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val ext = if (asJson) "json" else "csv"
+            val mime = if (asJson) "application/json" else "text/csv"
+            val content = if (asJson) logger.exportJson(currentProfile, latestTelemetry) else logger.exportCsv()
+            val dir = File(getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "bikepilot_logs").apply { mkdirs() }
+            val file = File(dir, "bikepilot_ride_$stamp.$ext")
+            file.writeText(content)
+            tvExportStatus.text = "Saved ${file.name} (${logger.count} rows)"
+
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "BikePilot Ride Telemetry ($stamp)")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(shareIntent, "Share Ride Data for AI"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun setupAdvancedPidSelector() {
@@ -1417,7 +1503,10 @@ class BikeDashboardActivity : SurfaceActivity() {
         spinnerFuelUnit.setSelection(FuelUnit.entries.indexOf(profile.fuelUnit).coerceAtLeast(0))
         etProfileSpeedScale.setText(String.format(Locale.US, "%.1f", profile.speedScale * 100f))
         etProfileSpeedOffset.setText(String.format(Locale.US, "%.1f", profile.speedOffsetKmh))
+        etProfileThrMin.setText(String.format(Locale.US, "%.1f", profile.throttleMinPct))
+        etProfileThrMax.setText(String.format(Locale.US, "%.1f", profile.throttleMaxPct))
         updateSpeedCalPreview()
+        updateTpsCalPreview()
     }
 
     private fun saveProfileFromEditor() {
@@ -1427,6 +1516,8 @@ class BikeDashboardActivity : SurfaceActivity() {
         val fuelUnit = FuelUnit.entries.getOrElse(spinnerFuelUnit.selectedItemPosition) { FuelUnit.KM_L }
         val parsedScale = etProfileSpeedScale.text.toString().toFloatOrNull()?.div(100f) ?: currentProfile.speedScale
         val parsedOffset = etProfileSpeedOffset.text.toString().toFloatOrNull() ?: currentProfile.speedOffsetKmh
+        val parsedThrMin = etProfileThrMin.text.toString().toFloatOrNull() ?: currentProfile.throttleMinPct
+        val parsedThrMax = etProfileThrMax.text.toString().toFloatOrNull() ?: currentProfile.throttleMaxPct
 
         val updated = VehicleProfile(
             vehicleName = etProfileName.text.toString(),
@@ -1444,7 +1535,9 @@ class BikeDashboardActivity : SurfaceActivity() {
             tempUnit = tempUnit,
             gearRatiosCsv = currentProfile.gearRatiosCsv,
             speedScale = parsedScale,
-            speedOffsetKmh = parsedOffset
+            speedOffsetKmh = parsedOffset,
+            throttleMinPct = parsedThrMin,
+            throttleMaxPct = parsedThrMax
         )
         telemetryRepo.updateProfile(updated)
         populateProfileEditor(telemetryRepo.profile.value)
@@ -1533,7 +1626,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         } else {
             val d = resources.displayMetrics.density
             val totalW = bikeContentArea.width
-            val padL = maxOf((4f * d).toInt(), cutoutInsetLeftPx)
+            val padL = (4f * d).toInt()
             val padR = maxOf((4f * d).toInt(), cutoutInsetRightPx)
             val padV = (4f * d).toInt()
             val gap = (4f * d).toInt()
@@ -1633,17 +1726,21 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun renderTelemetry(t: BikeTelemetry, profile: VehicleProfile) {
-        // Top OBD-II status pill
-        val (dotRes, labelText) = when (t.connectionState) {
-            ObdConnectionState.CONNECTED -> R.drawable.bike_status_dot_green to "OBD-II • ${getString(R.string.bike_status_connected)}"
-            ObdConnectionState.DEMO -> R.drawable.bike_status_dot_amber to "OBD-II • ${getString(R.string.bike_status_demo)}"
-            ObdConnectionState.CONNECTING -> R.drawable.bike_status_dot_amber to "OBD-II • ${getString(R.string.bike_status_connecting)}"
-            ObdConnectionState.ERROR -> R.drawable.bike_status_dot_red to "OBD-II • ${getString(R.string.bike_status_error)}"
-            ObdConnectionState.DISCONNECTED -> R.drawable.bike_status_dot_gray to "OBD-II • ${getString(R.string.bike_status_offline)}"
+        // Side icon-only OBD-II indicator (green = connected, amber = connecting/demo, red = disconnected/error)
+        val obdColorRes = when (t.connectionState) {
+            ObdConnectionState.CONNECTED -> R.color.bike_connected_green
+            ObdConnectionState.DEMO, ObdConnectionState.CONNECTING -> R.color.bike_amber
+            ObdConnectionState.ERROR, ObdConnectionState.DISCONNECTED -> R.color.bike_redline
         }
-        dotObdStatus.setBackgroundResource(dotRes)
-        tvObdStatusPill.text = labelText
+        ImageViewCompat.setImageTintList(
+            ivSideObdStatus,
+            ColorStateList.valueOf(ContextCompat.getColor(this, obdColorRes))
+        )
         tvSettingsObdStatus.text = t.connectionMessage
+        if (activeTab == Tab.SETTINGS) {
+            tvExportStatus.text = "${telemetryRepo.dataLogger.count} rows logged"
+            updateTpsCalPreview()
+        }
 
         // Sync switches without triggering listeners
         suppressSwitchCallbacks = true
@@ -1758,7 +1855,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         val odoDisplay = BikeCalculations.convertSpeed(t.odometerKm.coerceAtLeast(0f), profile.speedUnit).toInt()
         tvClusterOdometer.text = "$odoDisplay $distSuffix"
         tvClusterTrip1.text = "${BikeCalculations.formatDistance(t.tripDistanceKm, profile.speedUnit)} $distSuffix"
-        tvClusterTrip2.text = "${BikeCalculations.formatDistance(t.trip2DistanceKm, profile.speedUnit)} $distSuffix"
+        tvClusterAbs.text = t.advanced.absLoadPct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--%"
         tvClusterBattery.text = String.format(Locale.US, "%.1f V", t.batteryVoltageV)
         val batteryColor = when {
             t.batteryVoltageV <= 0.1f || t.batteryVoltageV <= 11.8f ->
@@ -1872,15 +1969,16 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
 
         val effectiveState = if (hasLocalError) AaConnectionState.ERROR else state.connectionState
-        val (dotRes, label) = when (effectiveState) {
-            AaConnectionState.CONNECTED -> R.drawable.bike_status_dot_green to "AA • ${getString(R.string.bike_status_connected)}"
-            AaConnectionState.CONNECTING -> R.drawable.bike_status_dot_amber to "AA • ${getString(R.string.bike_status_connecting)}"
-            AaConnectionState.SCANNING -> R.drawable.bike_status_dot_amber to "AA • ${getString(R.string.bike_status_scanning)}"
-            AaConnectionState.ERROR -> R.drawable.bike_status_dot_red to "AA • ${getString(R.string.bike_status_error)}"
-            AaConnectionState.DISCONNECTED -> R.drawable.bike_status_dot_gray to "AA • ${getString(R.string.bike_status_standby)}"
+        // Side icon-only AA indicator (green = connected, amber = connecting/scanning, red = disconnected/error)
+        val aaColorRes = when (effectiveState) {
+            AaConnectionState.CONNECTED -> R.color.bike_connected_green
+            AaConnectionState.CONNECTING, AaConnectionState.SCANNING -> R.color.bike_amber
+            AaConnectionState.ERROR, AaConnectionState.DISCONNECTED -> R.color.bike_redline
         }
-        dotAaStatus.setBackgroundResource(dotRes)
-        tvAaStatusPill.text = label
+        ImageViewCompat.setImageTintList(
+            ivSideAaStatus,
+            ColorStateList.valueOf(ContextCompat.getColor(this, aaColorRes))
+        )
 
         val connected = state.connectionState == AaConnectionState.CONNECTED
         aaIdleOverlay.visibility = if (connected) View.GONE else View.VISIBLE

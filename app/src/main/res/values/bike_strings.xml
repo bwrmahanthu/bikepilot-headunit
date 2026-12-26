@@ -136,12 +136,17 @@
     <string name="bike_settings_speed_cal_reset">Reset</string>
     <string name="bike_settings_adv_pids_title">ADVANCED CLUSTER PIDs</string>
     <string name="bike_settings_adv_pids_hint">Choose which ECU metrics appear on the Advanced Cluster screen</string>
+    <string name="bike_settings_tps_cal_title">THROTTLE CALIBRATION</string>
+    <string name="bike_settings_tps_cal_hint">Map idle and full throttle raw readings cleanly to 0–100%</string>
+    <string name="bike_settings_export_title">RIDE DATA EXPORT (AI)</string>
+    <string name="bike_settings_export_hint">Record 1 Hz live telemetry to CSV or JSON to share with an AI model</string>
     <string name="bike_aa_toggle_fit_desc">Toggle Fit or Fill map scaling</string>
 
     <!-- Cluster Screen -->
     <string name="bike_cluster_odometer">ODOMETER</string>
     <string name="bike_cluster_trip1">TRIP 1</string>
     <string name="bike_cluster_trip2">TRIP 2</string>
+    <string name="bike_cluster_abs">ABS LOAD</string>
     <string name="bike_cluster_battery">BATTERY</string>
     <string name="bike_cluster_engine_temp">ENGINE TEMP</string>
     <string name="bike_cluster_avg_fuel">AVG FUEL</string>

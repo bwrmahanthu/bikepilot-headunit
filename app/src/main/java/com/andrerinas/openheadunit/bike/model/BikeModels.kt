@@ -97,12 +97,21 @@ data class VehicleProfile(
     val tempUnit: TempUnit = TempUnit.C,
     val gearRatiosCsv: String = "",
     val speedScale: Float = 1.0f,
-    val speedOffsetKmh: Float = 0.0f
+    val speedOffsetKmh: Float = 0.0f,
+    val throttleMinPct: Float = 0.0f,
+    val throttleMaxPct: Float = 100.0f
 ) {
     /** Applies speedometer error calibration (returns 0 when stationary so 0 km/h never drifts). */
     fun calibrateSpeedKmh(rawSpeedKmh: Float): Float {
         if (!rawSpeedKmh.isFinite() || rawSpeedKmh <= 0.5f) return 0f
         return (rawSpeedKmh * speedScale + speedOffsetKmh).coerceAtLeast(0f)
+    }
+
+    /** Maps raw TPS percentage (e.g. 9.8% idle .. 85% WOT on Scram 411) cleanly to 0..100%. */
+    fun calibrateThrottlePct(rawPct: Float): Float {
+        if (!rawPct.isFinite()) return 0f
+        val span = (throttleMaxPct - throttleMinPct).coerceAtLeast(1f)
+        return (((rawPct - throttleMinPct) / span) * 100f).coerceIn(0f, 100f)
     }
     /** Returns validated, positive custom RPM/(km/h) ratios or an empty list if unconfigured. */
     fun parsedGearRatios(): List<Float> {
@@ -124,6 +133,8 @@ data class VehicleProfile(
         val safeWarn = coolantWarnC.coerceIn(60, 150)
         val safeScale = if (speedScale.isFinite()) speedScale.coerceIn(0.50f, 1.50f) else 1.0f
         val safeOffset = if (speedOffsetKmh.isFinite()) speedOffsetKmh.coerceIn(-30f, 30f) else 0.0f
+        val safeThrMin = if (throttleMinPct.isFinite()) throttleMinPct.coerceIn(0f, 60f) else 0.0f
+        val safeThrMax = if (throttleMaxPct.isFinite()) throttleMaxPct.coerceIn(safeThrMin + 5f, 100f) else 100.0f
         return copy(
             vehicleName = vehicleName.trim().ifEmpty { "My Bike" },
             totalGears = safeGears,
@@ -135,7 +146,9 @@ data class VehicleProfile(
             coolantWarnC = safeWarn,
             gearRatiosCsv = gearRatiosCsv.trim(),
             speedScale = safeScale,
-            speedOffsetKmh = safeOffset
+            speedOffsetKmh = safeOffset,
+            throttleMinPct = safeThrMin,
+            throttleMaxPct = safeThrMax
         )
     }
 
@@ -158,6 +171,8 @@ data class VehicleProfile(
         settings.bikeGearRatiosCsv = clean.gearRatiosCsv
         settings.bikeSpeedScale = clean.speedScale
         settings.bikeSpeedOffsetKmh = clean.speedOffsetKmh
+        settings.bikeThrottleMinPct = clean.throttleMinPct
+        settings.bikeThrottleMaxPct = clean.throttleMaxPct
     }
 
     companion object {
@@ -197,7 +212,9 @@ data class VehicleProfile(
             tempUnit = TempUnit.fromId(settings.bikeTempUnit),
             gearRatiosCsv = settings.bikeGearRatiosCsv,
             speedScale = settings.bikeSpeedScale,
-            speedOffsetKmh = settings.bikeSpeedOffsetKmh
+            speedOffsetKmh = settings.bikeSpeedOffsetKmh,
+            throttleMinPct = settings.bikeThrottleMinPct,
+            throttleMaxPct = settings.bikeThrottleMaxPct
         ).normalized()
     }
 }
@@ -305,6 +322,7 @@ data class BikeTelemetry(
     val tripFuelUsedL: Float = 0f,
     val estimatedRangeKm: Int = 0,
     val throttlePct: Float = 0f,
+    val rawThrottlePct: Float = 0f,
     val batteryVoltageV: Float = 0f,
     val engineLoadPct: Float = 0f,
     val intakeTempC: Int = 0,

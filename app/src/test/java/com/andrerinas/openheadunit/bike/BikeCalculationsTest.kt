@@ -139,5 +139,13 @@ class BikeCalculationsTest {
         assertEquals("Open Loop", BikeCalculations.decodeFuelSystemStatus(0x01))
         assertEquals("Closed Loop", BikeCalculations.decodeFuelSystemStatus(0x02))
         assertEquals("Petrol", BikeCalculations.decodeFuelType(1))
+
+        // Throttle calibration: Scram 411 idle 9.8% -> 0%, WOT 85.0% -> 100%
+        val scram = VehicleProfile(throttleMinPct = 9.8f, throttleMaxPct = 85.0f).normalized()
+        assertEquals(0f, scram.calibrateThrottlePct(9.8f), 0.1f)
+        assertEquals(100f, scram.calibrateThrottlePct(85.0f), 0.1f)
+        assertEquals(0f, scram.calibrateThrottlePct(5f), 0.1f)
+        assertEquals(100f, scram.calibrateThrottlePct(95f), 0.1f)
+        assertEquals(50f, scram.calibrateThrottlePct(47.4f), 0.2f)
     }
 }

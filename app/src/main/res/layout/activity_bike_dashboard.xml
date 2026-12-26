@@ -6,7 +6,72 @@
     android:layout_height="match_parent"
     android:background="@color/bike_bg"
     android:keepScreenOn="true"
-    android:orientation="vertical">
+    android:orientation="horizontal">
+
+    <!-- Slim Left-Side Icon-Only Status Rail (OBD-II + Android Auto) -->
+    <LinearLayout
+        android:id="@+id/bike_side_status_rail"
+        android:layout_width="28dp"
+        android:layout_height="match_parent"
+        android:background="@color/bike_topbar_bg"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
+
+        <FrameLayout
+            android:id="@+id/side_btn_obd_status"
+            android:layout_width="26dp"
+            android:layout_height="40dp"
+            android:clickable="true"
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/iv_side_obd_status"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/bike_obd_prefix"
+                android:src="@drawable/bike_ic_diagnostics"
+                app:tint="@color/bike_redline" />
+        </FrameLayout>
+
+        <View
+            android:layout_width="14dp"
+            android:layout_height="1dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
+            android:background="@color/bike_divider" />
+
+        <FrameLayout
+            android:id="@+id/side_btn_aa_status"
+            android:layout_width="26dp"
+            android:layout_height="40dp"
+            android:clickable="true"
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/iv_side_aa_status"
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/bike_aa_prefix"
+                android:src="@drawable/bike_ic_navigation"
+                app:tint="@color/bike_redline" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <View
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:background="@color/bike_divider" />
+
+    <!-- Main Right Column -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:orientation="vertical">
 
     <!-- Minimal Top Status Bar (30dp) -->
     <LinearLayout
@@ -59,73 +124,6 @@
                 android:text="My Bike"
                 android:textColor="@color/bike_text_secondary"
                 android:textSize="9.5sp" />
-        </LinearLayout>
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
-
-        <!-- Center: OBD-II Pill + AA Pill -->
-        <LinearLayout
-            android:id="@+id/pill_obd_status"
-            android:layout_width="wrap_content"
-            android:layout_height="20dp"
-            android:background="@drawable/bike_pill_bg"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingLeft="8dp"
-            android:paddingRight="8dp">
-
-            <View
-                android:id="@+id/dot_obd_status"
-                android:layout_width="7dp"
-                android:layout_height="7dp"
-                android:background="@drawable/bike_status_dot_amber" />
-
-            <TextView
-                android:id="@+id/tv_obd_status_pill"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="5dp"
-                android:maxLines="1"
-                android:text="OBD-II • DEMO"
-                android:textColor="@color/bike_text_primary"
-                android:textSize="9.5sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/pill_aa_status"
-            android:layout_width="wrap_content"
-            android:layout_height="20dp"
-            android:layout_marginLeft="8dp"
-            android:background="@drawable/bike_pill_bg"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingLeft="8dp"
-            android:paddingRight="8dp">
-
-            <View
-                android:id="@+id/dot_aa_status"
-                android:layout_width="7dp"
-                android:layout_height="7dp"
-                android:background="@drawable/bike_status_dot_gray" />
-
-            <TextView
-                android:id="@+id/tv_aa_status_pill"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="5dp"
-                android:maxLines="1"
-                android:text="AA • STANDBY"
-                android:textColor="@color/bike_text_secondary"
-                android:textSize="9.5sp"
-                android:textStyle="bold" />
         </LinearLayout>
 
         <View
@@ -893,5 +891,6 @@
                     android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
+    </LinearLayout>
     </LinearLayout>
 </LinearLayout>

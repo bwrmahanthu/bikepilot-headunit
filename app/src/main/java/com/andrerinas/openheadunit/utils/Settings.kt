@@ -3586,6 +3586,18 @@ class Settings(private val context: Context) {
         get() = prefs.getFloat("bike-speed-offset-kmh", 0.0f)
         set(value) { prefs.edit().putFloat("bike-speed-offset-kmh", value).apply() }
 
+    var bikeThrottleMinPct: Float
+        get() = prefs.getFloat("bike-throttle-min-pct", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-throttle-min-pct", value).apply() }
+
+    var bikeThrottleMaxPct: Float
+        get() = prefs.getFloat("bike-throttle-max-pct", 100.0f)
+        set(value) { prefs.edit().putFloat("bike-throttle-max-pct", value).apply() }
+
+    var bikeDataLoggingEnabled: Boolean
+        get() = prefs.getBoolean("bike-data-logging-enabled", true)
+        set(value) { prefs.edit().putBoolean("bike-data-logging-enabled", value).apply() }
+
     var bikeOdometerKm: Float
         get() = prefs.getFloat("bike-odometer-km", 0.0f)
         set(value) { prefs.edit().putFloat("bike-odometer-km", value).apply() }
