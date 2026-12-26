@@ -36,7 +36,7 @@ class DemoTelemetrySourceTest {
             assertTrue("Raw PIDs should be populated", frame.rawPids.isNotEmpty())
         }
 
-        assertEquals(30, firstTemp)
+        assertEquals(42, firstTemp)
         assertTrue("Coolant should warm up toward ~92°C, got $lastTemp", lastTemp >= 80)
         assertTrue("Expected dynamic RPM sweep, maxRpm=$maxRpm", maxRpm > 6000)
         assertTrue("Expected brisk speed, maxSpeed=$maxSpeed", maxSpeed > 80f)

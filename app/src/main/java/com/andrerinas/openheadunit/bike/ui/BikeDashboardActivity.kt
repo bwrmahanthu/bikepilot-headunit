@@ -53,11 +53,13 @@ import com.andrerinas.openheadunit.app.SurfaceActivity
 import com.andrerinas.openheadunit.bike.aa.AaConnectionState
 import com.andrerinas.openheadunit.bike.aa.AaHostState
 import com.andrerinas.openheadunit.bike.aa.EmbeddedProjectionController
+import com.andrerinas.openheadunit.bike.model.ActiveTabMode
 import com.andrerinas.openheadunit.bike.model.AdvancedPidItem
 import com.andrerinas.openheadunit.bike.model.BikeCalculations
 import com.andrerinas.openheadunit.bike.model.BikeTelemetry
 import com.andrerinas.openheadunit.bike.model.DtcCode
 import com.andrerinas.openheadunit.bike.model.DtcSeverity
+import com.andrerinas.openheadunit.bike.model.FuelTrimStatus
 import com.andrerinas.openheadunit.bike.model.FuelUnit
 import com.andrerinas.openheadunit.bike.model.HealthSeverity
 import com.andrerinas.openheadunit.bike.model.ObdConnectionState
@@ -192,6 +194,7 @@ class BikeDashboardActivity : SurfaceActivity() {
 
     // Cluster views
     private lateinit var clusterRpmBar: CurvedRpmBarView
+    private lateinit var clusterShiftLights: ShiftLightsBarView
     private lateinit var tvClusterSpeed: TextView
     private lateinit var tvClusterSpeedUnit: TextView
     private lateinit var tvClusterGear: TextView
@@ -239,20 +242,40 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var tvPerfElev: TextView
     private lateinit var tvPerfLean: TextView
     private lateinit var tvDiagHealthVerdict: TextView
+    private lateinit var tvDiagHealthAlert: TextView
+    private lateinit var tvDiagFuelTrimBadge: TextView
+    private lateinit var tvDiagFuelTrimSummary: TextView
+    private lateinit var tvDiagCrankStatus: TextView
     private lateinit var tvDiagFreezeFrame: TextView
     private lateinit var switchShiftAlert: SwitchCompat
     private lateinit var switchAutoReconnectObd: SwitchCompat
     private lateinit var switchPollEnabledOnly: SwitchCompat
     private lateinit var switchLeanAngleEnabled: SwitchCompat
+    private lateinit var switchShiftLights: SwitchCompat
+    private lateinit var switchColdRedline: SwitchCompat
     private lateinit var tachStylePreview: HorizontalCurvedRpmBarView
     private lateinit var tvTachStyleDesc: TextView
-    private lateinit var tachStyleButtonsRow: LinearLayout
+    private lateinit var btnTachTargetCluster: TextView
+    private lateinit var btnTachTargetDashboard: TextView
+    private lateinit var btnTachTargetBoth: TextView
+    private lateinit var tachStyleButtonsRow1: LinearLayout
+    private lateinit var tachStyleButtonsRow2: LinearLayout
+    private lateinit var tachAccentRow: LinearLayout
     private val tachStyleButtons = ArrayList<TextView>()
+    private val tachAccentButtons = ArrayList<TextView>()
+    private enum class TachTarget { CLUSTER, DASHBOARD, BOTH }
+    private var selectedTachTarget: TachTarget = TachTarget.BOTH
     private lateinit var tvFuelCalStatus: TextView
     private var lastAlertLevel: ShiftAlertLevel = ShiftAlertLevel.NONE
     private var lastWarmupVis: Int = View.GONE
     private var lastWarmupText: String = ""
     private var lastWarmupColor: Int = 0
+    private var lastObdIconColor: Int = 0
+    private var lastSettingsObdStatus: String = ""
+    private var lastEffectiveTopRpm: Int = 0
+    private var lastEffectiveAmberRpm: Int = 0
+    private var lastEffectiveRedlineRpm: Int = 0
+    private var lastSoftRedlineActive: Boolean = false
 
     // Cached rendered strings to avoid redundant measure/layout passes at 15 Hz
     private var lastSpeedStr: String = ""
@@ -268,6 +291,44 @@ class BikeDashboardActivity : SurfaceActivity() {
     private var lastRangeStr: String = ""
     private var lastTempColor: Int = 0
     private var lastBattColor: Int = 0
+
+    // Cluster diff cache
+    private var lastClusterSpeedStr: String = ""
+    private var lastClusterOdoStr: String = ""
+    private var lastClusterTrip1Str: String = ""
+    private var lastClusterBattStr: String = ""
+    private var lastClusterBattColor: Int = 0
+    private var lastClusterTempStr: String = ""
+    private var lastClusterTempColor: Int = 0
+    private var lastClusterAvgFuelStr: String = ""
+    private var lastClusterInstFuelStr: String = ""
+
+    // Telemetry tab diff cache
+    private var lastTelMaxRpmStr: String = ""
+    private var lastTelMaxSpeedStr: String = ""
+    private var lastTelPeakTempStr: String = ""
+    private var lastTelTripStr: String = ""
+    private var lastTelVoltStr: String = ""
+    private var lastTelLoadStr: String = ""
+    private var lastTelIntakeStr: String = ""
+    private var lastTelTimeStr: String = ""
+    private var lastPerf060Str: String = ""
+    private var lastPerf0100Str: String = ""
+    private var lastPerf4080Str: String = ""
+    private var lastPerfElevStr: String = ""
+    private var lastPerfLeanStr: String = ""
+
+    // Diagnostics diff cache
+    private var lastDiagMilFault: Boolean? = null
+    private var lastDiagHealthText: String = ""
+    private var lastDiagHealthColor: Int = 0
+    private var lastDiagAlertVis: Int = -1
+    private var lastDiagFuelTrimBadge: String = ""
+    private var lastDiagFuelTrimSummary: String = ""
+    private var lastDiagFuelTrimColor: Int = 0
+    private var lastDiagCrankStr: String = ""
+    private var lastDiagCrankColor: Int = 0
+    private var lastDiagFreezeStr: String = ""
 
     // Telemetry views
     private lateinit var chartRpm: TelemetrySparklineView
@@ -538,8 +599,11 @@ class BikeDashboardActivity : SurfaceActivity() {
         themeHelper.applyTree(bikeRoot, light, themeSkipIds)
         rpmBarDashboard.setLightMode(light)
         clusterRpmBar.setLightMode(light)
+        clusterShiftLights.setLightMode(light)
         tachStylePreview.setLightMode(light)
+        refreshTachTargetButtonStyles()
         refreshTachStyleButtonStyles()
+        refreshTachAccentButtonStyles()
         chartRpm.setLightMode(light)
         chartSpeed.setLightMode(light)
         chartTemp.setLightMode(light)
@@ -549,10 +613,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         updateGearCalPreview()
 
         // Force live dynamic colors to refresh cleanly in the new theme.
-        lastTempColor = 0
-        lastBattColor = 0
-        lastScoreColor = 0
-        lastDtcSignature = ""
+        resetRenderCaches()
 
         updateBottomNavStyles(activeTab)
         renderTelemetry(latestTelemetry, currentProfile)
@@ -560,6 +621,64 @@ class BikeDashboardActivity : SurfaceActivity() {
         if (activeTab == Tab.DIAGNOSTICS) {
             renderDiagnostics(latestTelemetry)
         }
+    }
+
+    private fun resetRenderCaches() {
+        lastTempColor = 0
+        lastBattColor = 0
+        lastScoreColor = 0
+        lastObdIconColor = 0
+        lastWarmupColor = 0
+        lastWarmupVis = -1
+        lastAlertLevel = ShiftAlertLevel.NONE
+        lastClusterBattColor = 0
+        lastClusterTempColor = 0
+        lastClusterSpeedStr = ""
+        lastClusterOdoStr = ""
+        lastClusterTrip1Str = ""
+        lastClusterBattStr = ""
+        lastClusterTempStr = ""
+        lastClusterAvgFuelStr = ""
+        lastClusterInstFuelStr = ""
+        lastSpeedStr = ""
+        lastGearStr = ""
+        lastScoreStr = ""
+        lastThrStr = ""
+        lastOdoStr = ""
+        lastTripAStr = ""
+        lastBattStr = ""
+        lastTempStr = ""
+        lastFuelStr = ""
+        lastRangeStr = ""
+        lastTelMaxRpmStr = ""
+        lastTelMaxSpeedStr = ""
+        lastTelPeakTempStr = ""
+        lastTelTripStr = ""
+        lastTelVoltStr = ""
+        lastTelLoadStr = ""
+        lastTelIntakeStr = ""
+        lastTelTimeStr = ""
+        lastPerf060Str = ""
+        lastPerf0100Str = ""
+        lastPerf4080Str = ""
+        lastPerfElevStr = ""
+        lastPerfLeanStr = ""
+        lastDiagMilFault = null
+        lastDiagHealthText = ""
+        lastDiagHealthColor = 0
+        lastDiagAlertVis = -1
+        lastDiagFuelTrimBadge = ""
+        lastDiagFuelTrimSummary = ""
+        lastDiagFuelTrimColor = 0
+        lastDiagCrankStr = ""
+        lastDiagCrankColor = 0
+        lastDiagFreezeStr = ""
+        lastDtcSignature = ""
+        lastSettingsObdStatus = ""
+        lastEffectiveTopRpm = 0
+        lastEffectiveAmberRpm = 0
+        lastEffectiveRedlineRpm = 0
+        lastSoftRedlineActive = false
     }
 
     @Suppress("DEPRECATION")
@@ -643,6 +762,7 @@ class BikeDashboardActivity : SurfaceActivity() {
 
         // Cluster
         clusterRpmBar = findViewById(R.id.cluster_rpm_bar)
+        clusterShiftLights = findViewById(R.id.cluster_shift_lights)
         tvClusterSpeed = findViewById(R.id.tv_cluster_speed)
         tvClusterSpeedUnit = findViewById(R.id.tv_cluster_speed_unit)
         tvClusterGear = findViewById(R.id.tv_cluster_gear)
@@ -750,14 +870,25 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvPerfElev = findViewById(R.id.tv_perf_elev)
         tvPerfLean = findViewById(R.id.tv_perf_lean)
         tvDiagHealthVerdict = findViewById(R.id.tv_diag_health_verdict)
+        tvDiagHealthAlert = findViewById(R.id.tv_diag_health_alert)
+        tvDiagFuelTrimBadge = findViewById(R.id.tv_diag_fuel_trim_badge)
+        tvDiagFuelTrimSummary = findViewById(R.id.tv_diag_fuel_trim_summary)
+        tvDiagCrankStatus = findViewById(R.id.tv_diag_crank_status)
         tvDiagFreezeFrame = findViewById(R.id.tv_diag_freeze_frame)
         switchShiftAlert = findViewById(R.id.switch_shift_alert)
         switchAutoReconnectObd = findViewById(R.id.switch_auto_reconnect_obd)
         switchPollEnabledOnly = findViewById(R.id.switch_poll_enabled_only)
         switchLeanAngleEnabled = findViewById(R.id.switch_lean_angle_enabled)
+        switchShiftLights = findViewById(R.id.switch_shift_lights)
+        switchColdRedline = findViewById(R.id.switch_cold_redline)
         tachStylePreview = findViewById(R.id.tach_style_preview)
         tvTachStyleDesc = findViewById(R.id.tv_tach_style_desc)
-        tachStyleButtonsRow = findViewById(R.id.tach_style_buttons_row)
+        btnTachTargetCluster = findViewById(R.id.btn_tach_target_cluster)
+        btnTachTargetDashboard = findViewById(R.id.btn_tach_target_dashboard)
+        btnTachTargetBoth = findViewById(R.id.btn_tach_target_both)
+        tachStyleButtonsRow1 = findViewById(R.id.tach_style_buttons_row_1)
+        tachStyleButtonsRow2 = findViewById(R.id.tach_style_buttons_row_2)
+        tachAccentRow = findViewById(R.id.tach_accent_row)
         tvFuelCalStatus = findViewById(R.id.tv_fuel_cal_status)
     }
 
@@ -906,8 +1037,10 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun setupDashboardViews() {
-        val style = TachometerStyle.fromId(settings.bikeTachStyle)
+        val style = TachometerStyle.fromId(settings.bikeDashTachStyle)
+        val accent = TachAccentColor.fromId(settings.bikeTachAccentColor)
         rpmBarDashboard.setStyle(style)
+        rpmBarDashboard.setAccentColor(accent)
         rpmBarDashboard.setShowRpmReadout(true)
         findViewById<View>(R.id.card_dash_odo).setOnClickListener {
             showEditOdometerDialog()
@@ -926,8 +1059,13 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun setupClusterViews() {
-        clusterRpmBar.setStyle(TachometerStyle.fromId(settings.bikeTachStyle))
+        val accent = TachAccentColor.fromId(settings.bikeTachAccentColor)
+        clusterRpmBar.setStyle(TachometerStyle.fromId(settings.bikeClusterTachStyle))
+        clusterRpmBar.setAccentColor(accent)
         clusterRpmBar.setProfile(currentProfile.topRpm, currentProfile.amberRpm, currentProfile.redlineRpm)
+        clusterShiftLights.setProfile(currentProfile.topRpm, currentProfile.amberRpm, currentProfile.redlineRpm)
+        clusterShiftLights.setLightMode(isLightMode)
+        clusterShiftLights.setEnabledStrip(settings.bikeShiftLightsEnabled)
 
         findViewById<View>(R.id.cell_cluster_odometer).setOnClickListener {
             showEditOdometerDialog()
@@ -1240,7 +1378,19 @@ class BikeDashboardActivity : SurfaceActivity() {
             } else {
                 sensorTracker.stop()
                 tvPerfLean.text = "OFF"
+                lastPerfLeanStr = "OFF"
             }
+        }
+        switchShiftLights.isChecked = settings.bikeShiftLightsEnabled
+        switchShiftLights.setOnCheckedChangeListener { _, isChecked ->
+            settings.bikeShiftLightsEnabled = isChecked
+            clusterShiftLights.setEnabledStrip(isChecked)
+        }
+        switchColdRedline.isChecked = settings.bikeDynamicColdRedline
+        switchColdRedline.setOnCheckedChangeListener { _, isChecked ->
+            settings.bikeDynamicColdRedline = isChecked
+            lastEffectiveTopRpm = 0
+            renderTelemetry(latestTelemetry, currentProfile)
         }
         setupTachStylePicker()
         findViewById<View>(R.id.btn_fillup_calibrate).setOnClickListener { showFillUpDialog() }
@@ -2011,9 +2161,17 @@ class BikeDashboardActivity : SurfaceActivity() {
             sensorTracker.stop()
         }
 
-        if (tab == Tab.ADVANCED_CLUSTER) {
-            renderAdvancedCluster(latestTelemetry, currentProfile)
-        }
+        // Adapt ELM327 secondary PID polling cadence to active tab (never turns secondary PIDs off).
+        telemetryRepo.setActiveTabMode(
+            when (tab) {
+                Tab.ADVANCED_CLUSTER -> ActiveTabMode.FULL_ADV
+                Tab.NAVIGATION -> ActiveTabMode.NAV_LIGHT
+                else -> ActiveTabMode.NORMAL
+            }
+        )
+
+        // Immediately refresh the newly visible tab from cached telemetry so there is zero stale text.
+        renderTelemetry(latestTelemetry, currentProfile)
 
         // Keep the single persistent AA projection host mounted; NEVER use GONE or removeView.
         if (tab == Tab.DASHBOARD || tab == Tab.NAVIGATION) {
@@ -2190,56 +2348,157 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvTopVehicle.text = profile.vehicleName
         rpmBarDashboard.setProfile(profile.topRpm, profile.amberRpm, profile.redlineRpm)
         clusterRpmBar.setProfile(profile.topRpm, profile.amberRpm, profile.redlineRpm)
+        clusterShiftLights.setProfile(profile.topRpm, profile.amberRpm, profile.redlineRpm)
         tachStylePreview.setProfile(profile.topRpm, profile.amberRpm, profile.redlineRpm)
+        lastEffectiveTopRpm = 0
         val unitLabel = BikeCalculations.speedUnitLabel(profile.speedUnit)
         tvSpeedUnit.text = unitLabel
         tvClusterSpeedUnit.text = unitLabel
     }
 
     private fun setupTachStylePicker() {
-        val currentStyle = TachometerStyle.fromId(settings.bikeTachStyle)
+        val currentAccent = TachAccentColor.fromId(settings.bikeTachAccentColor)
+        val initialStyle = currentTargetStyle()
         tachStylePreview.setShowRpmReadout(true)
         tachStylePreview.setProfile(currentProfile.topRpm, currentProfile.amberRpm, currentProfile.redlineRpm)
-        tachStylePreview.setStyle(currentStyle)
+        tachStylePreview.setStyle(initialStyle)
+        tachStylePreview.setAccentColor(currentAccent)
         tachStylePreview.setRpm((currentProfile.topRpm * 0.74f).toInt(), animate = false)
-        tvTachStyleDesc.text = currentStyle.subtitle
+        tvTachStyleDesc.text = initialStyle.subtitle
 
-        tachStyleButtonsRow.removeAllViews()
+        btnTachTargetCluster.setOnClickListener { selectTachTarget(TachTarget.CLUSTER) }
+        btnTachTargetDashboard.setOnClickListener { selectTachTarget(TachTarget.DASHBOARD) }
+        btnTachTargetBoth.setOnClickListener { selectTachTarget(TachTarget.BOTH) }
+
+        tachStyleButtonsRow1.removeAllViews()
+        tachStyleButtonsRow2.removeAllViews()
         tachStyleButtons.clear()
-        val margin = (2.5f * resources.displayMetrics.density).toInt()
-        for (style in TachometerStyle.entries) {
+        val margin = (2f * resources.displayMetrics.density).toInt()
+        val allStyles = TachometerStyle.entries
+        for (i in allStyles.indices) {
+            val style = allStyles[i]
             val btn = TextView(this).apply {
                 text = style.shortLabel
-                textSize = 9.4f
+                textSize = 9.0f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 isClickable = true
                 isFocusable = true
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                     setMargins(margin, 0, margin, 0)
                 }
                 setOnClickListener {
-                    settings.bikeTachStyle = style.id
-                    clusterRpmBar.setStyle(style)
-                    rpmBarDashboard.setStyle(style)
-                    tachStylePreview.setStyle(style)
-                    tvTachStyleDesc.text = style.subtitle
-                    tachStylePreview.pulseDemo((currentProfile.topRpm * 0.78f).toInt())
-                    refreshTachStyleButtonStyles()
+                    applySelectedTachStyle(style)
                 }
             }
             tachStyleButtons.add(btn)
-            tachStyleButtonsRow.addView(btn)
+            if (i < 5) {
+                tachStyleButtonsRow1.addView(btn)
+            } else {
+                tachStyleButtonsRow2.addView(btn)
+            }
         }
+
+        tachAccentRow.removeAllViews()
+        tachAccentButtons.clear()
+        val accentMargin = (2f * resources.displayMetrics.density).toInt()
+        for (accent in TachAccentColor.entries) {
+            val btn = TextView(this).apply {
+                text = if (accent == TachAccentColor.AUTO) "Auto" else "● ${accent.label}"
+                textSize = 8.6f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    setMargins(accentMargin, 0, accentMargin, 0)
+                }
+                setOnClickListener {
+                    settings.bikeTachAccentColor = accent.id
+                    clusterRpmBar.setAccentColor(accent)
+                    rpmBarDashboard.setAccentColor(accent)
+                    tachStylePreview.setAccentColor(accent)
+                    tachStylePreview.pulseDemo((currentProfile.topRpm * 0.78f).toInt())
+                    refreshTachAccentButtonStyles()
+                }
+            }
+            tachAccentButtons.add(btn)
+            tachAccentRow.addView(btn)
+        }
+
+        refreshTachTargetButtonStyles()
+        refreshTachStyleButtonStyles()
+        refreshTachAccentButtonStyles()
+    }
+
+    private fun currentTargetStyle(): TachometerStyle {
+        val id = when (selectedTachTarget) {
+            TachTarget.CLUSTER -> settings.bikeClusterTachStyle
+            TachTarget.DASHBOARD -> settings.bikeDashTachStyle
+            TachTarget.BOTH -> settings.bikeClusterTachStyle
+        }
+        return TachometerStyle.fromId(id)
+    }
+
+    private fun selectTachTarget(target: TachTarget) {
+        selectedTachTarget = target
+        val style = currentTargetStyle()
+        tachStylePreview.setStyle(style)
+        tvTachStyleDesc.text = style.subtitle
+        tachStylePreview.pulseDemo((currentProfile.topRpm * 0.74f).toInt())
+        refreshTachTargetButtonStyles()
         refreshTachStyleButtonStyles()
     }
 
+    private fun applySelectedTachStyle(style: TachometerStyle) {
+        when (selectedTachTarget) {
+            TachTarget.CLUSTER -> {
+                settings.bikeClusterTachStyle = style.id
+                clusterRpmBar.setStyle(style)
+            }
+            TachTarget.DASHBOARD -> {
+                settings.bikeDashTachStyle = style.id
+                rpmBarDashboard.setStyle(style)
+            }
+            TachTarget.BOTH -> {
+                settings.bikeTachStyle = style.id
+                settings.bikeClusterTachStyle = style.id
+                settings.bikeDashTachStyle = style.id
+                clusterRpmBar.setStyle(style)
+                rpmBarDashboard.setStyle(style)
+            }
+        }
+        tachStylePreview.setStyle(style)
+        tvTachStyleDesc.text = style.subtitle
+        tachStylePreview.pulseDemo((currentProfile.topRpm * 0.78f).toInt())
+        refreshTachStyleButtonStyles()
+    }
+
+    private fun refreshTachTargetButtonStyles() {
+        val map = listOf(
+            btnTachTargetCluster to TachTarget.CLUSTER,
+            btnTachTargetDashboard to TachTarget.DASHBOARD,
+            btnTachTargetBoth to TachTarget.BOTH
+        )
+        for ((btn, target) in map) {
+            val isActive = selectedTachTarget == target
+            btn.tag = if (isActive) "bg_btn_primary" else "bg_btn_secondary"
+            val bg = if (isActive) themeHelper.btnPrimaryBg(isLightMode) else themeHelper.btnSecondaryBg(isLightMode)
+            btn.background = bg.constantState?.newDrawable()?.mutate() ?: bg
+            btn.setTextColor(if (isActive) themeHelper.btnPrimaryText(isLightMode) else themeHelper.textPrimary(isLightMode))
+        }
+    }
+
     private fun refreshTachStyleButtonStyles() {
-        val activeId = settings.bikeTachStyle
+        val activeId = currentTargetStyle().id
+        val allStyles = TachometerStyle.entries
         for (i in tachStyleButtons.indices) {
             val btn = tachStyleButtons[i]
-            val style = TachometerStyle.entries.getOrNull(i) ?: continue
+            val style = allStyles.getOrNull(i) ?: continue
             val isActive = style.id == activeId
             btn.tag = if (isActive) "bg_btn_primary" else "bg_btn_secondary"
             val bg = if (isActive) themeHelper.btnPrimaryBg(isLightMode) else themeHelper.btnSecondaryBg(isLightMode)
@@ -2248,27 +2507,66 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
     }
 
+    private fun refreshTachAccentButtonStyles() {
+        val activeId = settings.bikeTachAccentColor
+        val allAccents = TachAccentColor.entries
+        for (i in tachAccentButtons.indices) {
+            val btn = tachAccentButtons[i]
+            val accent = allAccents.getOrNull(i) ?: continue
+            val isActive = accent.id == activeId
+            btn.tag = if (isActive) "bg_btn_primary" else "bg_btn_secondary"
+            val bg = if (isActive) themeHelper.btnPrimaryBg(isLightMode) else themeHelper.btnSecondaryBg(isLightMode)
+            btn.background = bg.constantState?.newDrawable()?.mutate() ?: bg
+            val textColor = when {
+                isActive -> themeHelper.btnPrimaryText(isLightMode)
+                accent == TachAccentColor.AUTO -> themeHelper.textPrimary(isLightMode)
+                else -> if (isLightMode) accent.lightHex else accent.darkHex
+            }
+            btn.setTextColor(textColor)
+        }
+    }
+
     private fun renderTelemetry(t: BikeTelemetry, profile: VehicleProfile) {
-        // Side icon-only OBD-II indicator (green = connected, amber = connecting/demo, red = disconnected/error)
+        // Side icon-only OBD-II indicator (diff-cached)
         val obdColor = when (t.connectionState) {
             ObdConnectionState.CONNECTED -> themeHelper.green(isLightMode)
             ObdConnectionState.DEMO, ObdConnectionState.CONNECTING -> themeHelper.amber(isLightMode)
             ObdConnectionState.ERROR, ObdConnectionState.DISCONNECTED -> themeHelper.red(isLightMode)
         }
-        ImageViewCompat.setImageTintList(
-            ivSideObdStatus,
-            ColorStateList.valueOf(obdColor)
-        )
-        tvSettingsObdStatus.text = t.connectionMessage
-        if (activeTab == Tab.SETTINGS) {
-            tvExportStatus.text = "${telemetryRepo.dataLogger.count} rows logged"
-            updateTpsCalPreview()
-            updateGearCalPreview()
+        if (obdColor != lastObdIconColor) {
+            lastObdIconColor = obdColor
+            ImageViewCompat.setImageTintList(
+                ivSideObdStatus,
+                ColorStateList.valueOf(obdColor)
+            )
         }
+
+        // Dynamic Cold Redline effective bounds (diff-cached)
+        val effAmber = if (t.effectiveRedlineRpm > 0) t.effectiveAmberRpm else profile.amberRpm
+        val effRed = if (t.effectiveRedlineRpm > 0) t.effectiveRedlineRpm else profile.redlineRpm
+        val softActive = t.coldRedlineActive
+        if (profile.topRpm != lastEffectiveTopRpm ||
+            effAmber != lastEffectiveAmberRpm ||
+            effRed != lastEffectiveRedlineRpm ||
+            softActive != lastSoftRedlineActive
+        ) {
+            lastEffectiveTopRpm = profile.topRpm
+            lastEffectiveAmberRpm = effAmber
+            lastEffectiveRedlineRpm = effRed
+            lastSoftRedlineActive = softActive
+            rpmBarDashboard.setProfile(profile.topRpm, effAmber, effRed)
+            rpmBarDashboard.setSoftRedline(softActive)
+            clusterRpmBar.setProfile(profile.topRpm, effAmber, effRed)
+            clusterRpmBar.setSoftRedline(softActive)
+            clusterShiftLights.setProfile(profile.topRpm, effAmber, effRed)
+        }
+
+        val distSuffix = if (profile.speedUnit == SpeedUnit.MPH) "mi" else "km"
+        val fuelFormatted = BikeCalculations.formatFuel(t.avgFuelKmL, profile.fuelUnit)
 
         // Sync switches without triggering listeners
         suppressSwitchCallbacks = true
-        if (switchDemoFault.isChecked != t.demoFaultActive) {
+        if (activeTab == Tab.DIAGNOSTICS && switchDemoFault.isChecked != t.demoFaultActive) {
             switchDemoFault.isChecked = t.demoFaultActive
         }
         val demoActive = t.connectionState == ObdConnectionState.DEMO
@@ -2277,149 +2575,234 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
         suppressSwitchCallbacks = false
 
-        // Dashboard sweeping RPM bar (fluid 60 FPS Choreographer-smoothed)
-        rpmBarDashboard.setRpm(t.rpm)
+        // --- TAB-GATED: DASHBOARD ---
+        if (activeTab == Tab.DASHBOARD) {
+            rpmBarDashboard.setRpm(t.rpm)
 
-        val gearDisplay = if (profile.hasPrnd && t.gearNumber > 0) {
-            t.gearNumber.toString()
-        } else {
-            t.gearLabel
-        }
-        if (gearDisplay != lastGearStr) {
-            lastGearStr = gearDisplay
-            tvGearValue.text = gearDisplay
-            tvClusterGear.text = gearDisplay
-        }
+            val gearDisplay = if (profile.hasPrnd && t.gearNumber > 0) {
+                t.gearNumber.toString()
+            } else {
+                t.gearLabel
+            }
+            if (gearDisplay != lastGearStr) {
+                lastGearStr = gearDisplay
+                tvGearValue.text = gearDisplay
+            }
 
-        val scoreStr = String.format(Locale.US, "%.1f", t.rideScore)
-        if (scoreStr != lastScoreStr) {
-            lastScoreStr = scoreStr
-            tvDashScore.text = scoreStr
-        }
-        val scoreColor = when {
-            t.rideScore >= 7.5f -> themeHelper.green(isLightMode)
-            t.rideScore >= 5.0f -> themeHelper.amber(isLightMode)
-            else -> themeHelper.red(isLightMode)
-        }
-        if (scoreColor != lastScoreColor) {
-            lastScoreColor = scoreColor
-            tvDashScore.setTextColor(scoreColor)
-        }
+            val scoreStr = String.format(Locale.US, "%.1f", t.rideScore)
+            if (scoreStr != lastScoreStr) {
+                lastScoreStr = scoreStr
+                tvDashScore.text = scoreStr
+            }
+            val scoreColor = when {
+                t.rideScore >= 7.5f -> themeHelper.green(isLightMode)
+                t.rideScore >= 5.0f -> themeHelper.amber(isLightMode)
+                else -> themeHelper.red(isLightMode)
+            }
+            if (scoreColor != lastScoreColor) {
+                lastScoreColor = scoreColor
+                tvDashScore.setTextColor(scoreColor)
+            }
 
-        val speedStr = BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)
-        if (speedStr != lastSpeedStr) {
-            lastSpeedStr = speedStr
-            tvSpeedValue.text = speedStr
-        }
+            val speedStr = BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)
+            if (speedStr != lastSpeedStr) {
+                lastSpeedStr = speedStr
+                tvSpeedValue.text = speedStr
+            }
 
-        val thrPctStr = "${t.throttlePct.toInt()}%"
-        if (thrPctStr != lastThrStr) {
-            lastThrStr = thrPctStr
-            tvDashThr.text = thrPctStr
-            tvClusterThrottle.text = thrPctStr
-            tvSpeedSubline.text = "THR $thrPctStr"
-        }
+            val thrPctStr = "${t.throttlePct.toInt()}%"
+            if (thrPctStr != lastThrStr) {
+                lastThrStr = thrPctStr
+                tvDashThr.text = thrPctStr
+                tvSpeedSubline.text = "THR $thrPctStr"
+            }
 
-        // Row 3: ODO | TRIP A | BATT
-        val distSuffix = if (profile.speedUnit == SpeedUnit.MPH) "mi" else "km"
-        val odoConverted = BikeCalculations.convertSpeed(t.odometerKm, profile.speedUnit).toInt()
-        val odoStr = String.format(Locale.US, "%,d %s", odoConverted, distSuffix)
-        if (odoStr != lastOdoStr) {
-            lastOdoStr = odoStr
-            tvDashOdo.text = odoStr
-        }
+            val odoConverted = BikeCalculations.convertSpeed(t.odometerKm, profile.speedUnit).toInt()
+            val odoStr = String.format(Locale.US, "%,d %s", odoConverted, distSuffix)
+            if (odoStr != lastOdoStr) {
+                lastOdoStr = odoStr
+                tvDashOdo.text = odoStr
+            }
 
-        val tripAStr = "${BikeCalculations.formatDistance(t.tripDistanceKm, profile.speedUnit)} $distSuffix"
-        if (tripAStr != lastTripAStr) {
-            lastTripAStr = tripAStr
-            tvDashTripA.text = tripAStr
-        }
+            val tripAStr = "${BikeCalculations.formatDistance(t.tripDistanceKm, profile.speedUnit)} $distSuffix"
+            if (tripAStr != lastTripAStr) {
+                lastTripAStr = tripAStr
+                tvDashTripA.text = tripAStr
+            }
 
-        val battStr = String.format(Locale.US, "%.1fV", t.batteryVoltageV)
-        if (battStr != lastBattStr) {
-            lastBattStr = battStr
-            tvDashBatt.text = battStr
-        }
-        val battColor = if (t.batteryVoltageV <= 11.8f) {
-            themeHelper.red(isLightMode)
-        } else {
-            themeHelper.textPrimary(isLightMode)
-        }
-        if (battColor != lastBattColor) {
-            lastBattColor = battColor
-            tvDashBatt.setTextColor(battColor)
-        }
-
-        // Row 4: TEMP | AVG FUEL & RANGE
-        val tempStr = BikeCalculations.formatTemp(t.coolantTempC, profile.tempUnit)
-        if (tempStr != lastTempStr) {
-            lastTempStr = tempStr
-            tvTempValue.text = tempStr
-        }
-        val tempColor = when {
-            t.coolantTempC >= profile.coolantWarnC -> themeHelper.red(isLightMode)
-            t.coolantTempC >= profile.coolantWarnC - 10 -> themeHelper.amber(isLightMode)
-            else -> themeHelper.textPrimary(isLightMode)
-        }
-        if (tempColor != lastTempColor) {
-            lastTempColor = tempColor
-            tvTempValue.setTextColor(tempColor)
-        }
-
-        val fuelFormatted = BikeCalculations.formatFuel(t.avgFuelKmL, profile.fuelUnit)
-        val fuelStr = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
-        if (fuelStr != lastFuelStr) {
-            lastFuelStr = fuelStr
-            tvFuelValue.text = fuelStr
-        }
-
-        val rangeStr = BikeCalculations.formatRange(t.estimatedRangeKm, profile.speedUnit)
-        if (rangeStr != lastRangeStr) {
-            lastRangeStr = rangeStr
-            tvRangeValue.text = rangeStr
-        }
-
-        // Telemetry stats row
-        tvStatMaxRpm.text = t.maxRpm.toString()
-        tvStatMaxSpeed.text = "${BikeCalculations.formatSpeed(t.maxSpeedKmh.toFloat(), profile.speedUnit)} ${profile.speedUnit.label}"
-        tvStatPeakTemp.text = BikeCalculations.formatTemp(t.peakTempC, profile.tempUnit)
-        tvStatTrip.text = tripAStr
-        tvStatVoltage.text = String.format(Locale.US, "%.1f V", t.batteryVoltageV)
-        tvStatLoad.text = "${t.engineLoadPct.toInt()}%"
-        tvStatIntake.text = BikeCalculations.formatTemp(t.intakeTempC, profile.tempUnit)
-        tvStatTime.text = formatDuration(t.sessionElapsedSec)
-
-        // Minimalist Moto Cluster screen
-        clusterRpmBar.setRpm(t.rpm)
-        tvClusterSpeed.text = BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)
-        val odoDisplay = BikeCalculations.convertSpeed(t.odometerKm.coerceAtLeast(0f), profile.speedUnit).toInt()
-        tvClusterOdometer.text = "$odoDisplay $distSuffix"
-        tvClusterTrip1.text = "${BikeCalculations.formatDistance(t.tripDistanceKm, profile.speedUnit)} $distSuffix"
-        tvClusterBattery.text = String.format(Locale.US, "%.1f V", t.batteryVoltageV)
-        val batteryColor = when {
-            t.batteryVoltageV <= 0.1f || t.batteryVoltageV <= 11.8f ->
+            val battStr = String.format(Locale.US, "%.1fV", t.batteryVoltageV)
+            if (battStr != lastBattStr) {
+                lastBattStr = battStr
+                tvDashBatt.text = battStr
+            }
+            val battColor = if (t.batteryVoltageV <= 11.8f) {
                 themeHelper.red(isLightMode)
-            t.batteryVoltageV >= 13.0f ->
-                themeHelper.green(isLightMode)
-            else ->
-                themeHelper.textSecondary(isLightMode)
-        }
-        tvClusterBattery.setTextColor(batteryColor)
-        tvClusterTemp.text = BikeCalculations.formatTemp(t.coolantTempC, profile.tempUnit)
-        val clusterTempColor = when {
-            t.coolantTempC >= profile.coolantWarnC ->
-                themeHelper.red(isLightMode)
-            t.coolantTempC >= profile.coolantWarnC - 10 ->
-                themeHelper.amber(isLightMode)
-            else ->
-                themeHelper.green(isLightMode)
-        }
-        tvClusterTemp.setTextColor(clusterTempColor)
-        tvClusterAvgFuel.text = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
-        val instFuelFormatted = BikeCalculations.formatFuel(t.instantFuelKmL, profile.fuelUnit)
-        tvClusterInstFuel.text = if (instFuelFormatted == "--") "--" else "$instFuelFormatted ${profile.fuelUnit.label}"
+            } else {
+                themeHelper.textPrimary(isLightMode)
+            }
+            if (battColor != lastBattColor) {
+                lastBattColor = battColor
+                tvDashBatt.setTextColor(battColor)
+            }
 
-        // Top-edge peripheral shift / over-temp / low-voltage alert strip
+            val tempStr = BikeCalculations.formatTemp(t.coolantTempC, profile.tempUnit)
+            if (tempStr != lastTempStr) {
+                lastTempStr = tempStr
+                tvTempValue.text = tempStr
+            }
+            val tempColor = when {
+                t.coolantTempC >= profile.coolantWarnC -> themeHelper.red(isLightMode)
+                t.coolantTempC >= profile.coolantWarnC - 10 -> themeHelper.amber(isLightMode)
+                else -> themeHelper.textPrimary(isLightMode)
+            }
+            if (tempColor != lastTempColor) {
+                lastTempColor = tempColor
+                tvTempValue.setTextColor(tempColor)
+            }
+
+            val fuelStr = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
+            if (fuelStr != lastFuelStr) {
+                lastFuelStr = fuelStr
+                tvFuelValue.text = fuelStr
+            }
+
+            val rangeStr = BikeCalculations.formatRange(t.estimatedRangeKm, profile.speedUnit)
+            if (rangeStr != lastRangeStr) {
+                lastRangeStr = rangeStr
+                tvRangeValue.text = rangeStr
+            }
+        }
+
+        // --- TAB-GATED: CLUSTER ---
+        if (activeTab == Tab.CLUSTER) {
+            clusterRpmBar.setRpm(t.rpm)
+            clusterShiftLights.setRpm(t.rpm)
+
+            val cSpeedStr = BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)
+            if (cSpeedStr != lastClusterSpeedStr) {
+                lastClusterSpeedStr = cSpeedStr
+                tvClusterSpeed.text = cSpeedStr
+            }
+
+            val gearDisplay = if (profile.hasPrnd && t.gearNumber > 0) {
+                t.gearNumber.toString()
+            } else {
+                t.gearLabel
+            }
+            if (gearDisplay != lastGearStr) {
+                lastGearStr = gearDisplay
+                tvClusterGear.text = gearDisplay
+            }
+
+            val thrPctStr = "${t.throttlePct.toInt()}%"
+            if (thrPctStr != lastThrStr) {
+                lastThrStr = thrPctStr
+                tvClusterThrottle.text = thrPctStr
+            }
+
+            val odoDisplay = BikeCalculations.convertSpeed(t.odometerKm.coerceAtLeast(0f), profile.speedUnit).toInt()
+            val cOdoStr = "$odoDisplay $distSuffix"
+            if (cOdoStr != lastClusterOdoStr) {
+                lastClusterOdoStr = cOdoStr
+                tvClusterOdometer.text = cOdoStr
+            }
+
+            val cTrip1Str = "${BikeCalculations.formatDistance(t.tripDistanceKm, profile.speedUnit)} $distSuffix"
+            if (cTrip1Str != lastClusterTrip1Str) {
+                lastClusterTrip1Str = cTrip1Str
+                tvClusterTrip1.text = cTrip1Str
+            }
+
+            val cBattStr = String.format(Locale.US, "%.1f V", t.batteryVoltageV)
+            if (cBattStr != lastClusterBattStr) {
+                lastClusterBattStr = cBattStr
+                tvClusterBattery.text = cBattStr
+            }
+            val batteryColor = when {
+                t.batteryVoltageV <= 0.1f || t.batteryVoltageV <= 11.8f ->
+                    themeHelper.red(isLightMode)
+                t.batteryVoltageV >= 13.0f ->
+                    themeHelper.green(isLightMode)
+                else ->
+                    themeHelper.textSecondary(isLightMode)
+            }
+            if (batteryColor != lastClusterBattColor) {
+                lastClusterBattColor = batteryColor
+                tvClusterBattery.setTextColor(batteryColor)
+            }
+
+            val cTempStr = BikeCalculations.formatTemp(t.coolantTempC, profile.tempUnit)
+            if (cTempStr != lastClusterTempStr) {
+                lastClusterTempStr = cTempStr
+                tvClusterTemp.text = cTempStr
+            }
+            val clusterTempColor = when {
+                t.coolantTempC >= profile.coolantWarnC ->
+                    themeHelper.red(isLightMode)
+                t.coolantTempC >= profile.coolantWarnC - 10 ->
+                    themeHelper.amber(isLightMode)
+                else ->
+                    themeHelper.green(isLightMode)
+            }
+            if (clusterTempColor != lastClusterTempColor) {
+                lastClusterTempColor = clusterTempColor
+                tvClusterTemp.setTextColor(clusterTempColor)
+            }
+
+            val cAvgFuelStr = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
+            if (cAvgFuelStr != lastClusterAvgFuelStr) {
+                lastClusterAvgFuelStr = cAvgFuelStr
+                tvClusterAvgFuel.text = cAvgFuelStr
+            }
+
+            val instFuelFormatted = BikeCalculations.formatFuel(t.instantFuelKmL, profile.fuelUnit)
+            val cInstFuelStr = if (instFuelFormatted == "--") "--" else "$instFuelFormatted ${profile.fuelUnit.label}"
+            if (cInstFuelStr != lastClusterInstFuelStr) {
+                lastClusterInstFuelStr = cInstFuelStr
+                tvClusterInstFuel.text = cInstFuelStr
+            }
+        }
+
+        // --- TAB-GATED: TELEMETRY ---
+        if (activeTab == Tab.TELEMETRY) {
+            val sMaxRpm = t.maxRpm.toString()
+            if (sMaxRpm != lastTelMaxRpmStr) { lastTelMaxRpmStr = sMaxRpm; tvStatMaxRpm.text = sMaxRpm }
+            val sMaxSpd = "${BikeCalculations.formatSpeed(t.maxSpeedKmh.toFloat(), profile.speedUnit)} ${profile.speedUnit.label}"
+            if (sMaxSpd != lastTelMaxSpeedStr) { lastTelMaxSpeedStr = sMaxSpd; tvStatMaxSpeed.text = sMaxSpd }
+            val sPeakTmp = BikeCalculations.formatTemp(t.peakTempC, profile.tempUnit)
+            if (sPeakTmp != lastTelPeakTempStr) { lastTelPeakTempStr = sPeakTmp; tvStatPeakTemp.text = sPeakTmp }
+            val sTrip = "${BikeCalculations.formatDistance(t.tripDistanceKm, profile.speedUnit)} $distSuffix"
+            if (sTrip != lastTelTripStr) { lastTelTripStr = sTrip; tvStatTrip.text = sTrip }
+            val sVolt = String.format(Locale.US, "%.1f V", t.batteryVoltageV)
+            if (sVolt != lastTelVoltStr) { lastTelVoltStr = sVolt; tvStatVoltage.text = sVolt }
+            val sLoad = "${t.engineLoadPct.toInt()}%"
+            if (sLoad != lastTelLoadStr) { lastTelLoadStr = sLoad; tvStatLoad.text = sLoad }
+            val sIntake = BikeCalculations.formatTemp(t.intakeTempC, profile.tempUnit)
+            if (sIntake != lastTelIntakeStr) { lastTelIntakeStr = sIntake; tvStatIntake.text = sIntake }
+            val sTime = formatDuration(t.sessionElapsedSec)
+            if (sTime != lastTelTimeStr) { lastTelTimeStr = sTime; tvStatTime.text = sTime }
+
+            val p060 = if (t.best0to60Sec > 0f) String.format(Locale.US, "%.1f s", t.best0to60Sec) else "-- s"
+            if (p060 != lastPerf060Str) { lastPerf060Str = p060; tvPerf060.text = p060 }
+            val p0100 = if (t.best0to100Sec > 0f) String.format(Locale.US, "%.1f s", t.best0to100Sec) else "-- s"
+            if (p0100 != lastPerf0100Str) { lastPerf0100Str = p0100; tvPerf0100.text = p0100 }
+            val p4080 = if (t.best40to80Sec > 0f) String.format(Locale.US, "%.1f s", t.best40to80Sec) else "-- s"
+            if (p4080 != lastPerf4080Str) { lastPerf4080Str = p4080; tvPerf4080.text = p4080 }
+            val pElev = String.format(Locale.US, "%dm · %+.1f%%", t.elevGainM, t.slopePct)
+            if (pElev != lastPerfElevStr) { lastPerfElevStr = pElev; tvPerfElev.text = pElev }
+            val pLean = if (!settings.bikeLeanAngleEnabled) {
+                "OFF"
+            } else {
+                val im = t.imu
+                String.format(
+                    Locale.US, "%.0f° · %.0f°/%.0f° · %.1fG",
+                    im.leanDeg, im.peakLeftDeg, im.peakRightDeg, im.longG
+                )
+            }
+            if (pLean != lastPerfLeanStr) { lastPerfLeanStr = pLean; tvPerfLean.text = pLean }
+        }
+
+        // Top-edge peripheral shift / over-temp / low-voltage alert strip (diff-cached)
         if (t.safetyAlert != lastAlertLevel) {
             lastAlertLevel = t.safetyAlert
             when (t.safetyAlert) {
@@ -2435,7 +2818,7 @@ class BikeDashboardActivity : SurfaceActivity() {
             }
         }
 
-        // Top warm-up readiness pill (cached to avoid redundant relayout passes while maps play)
+        // Top warm-up readiness pill (diff-cached)
         val newWarmupVis = if (t.warmUp.stage == WarmUpStage.OFF) View.GONE else View.VISIBLE
         if (newWarmupVis != lastWarmupVis) {
             lastWarmupVis = newWarmupVis
@@ -2459,33 +2842,24 @@ class BikeDashboardActivity : SurfaceActivity() {
             }
         }
 
-        // Telemetry performance strip
-        if (activeTab == Tab.TELEMETRY) {
-            tvPerf060.text = if (t.best0to60Sec > 0f) String.format(Locale.US, "%.1f s", t.best0to60Sec) else "-- s"
-            tvPerf0100.text = if (t.best0to100Sec > 0f) String.format(Locale.US, "%.1f s", t.best0to100Sec) else "-- s"
-            tvPerf4080.text = if (t.best40to80Sec > 0f) String.format(Locale.US, "%.1f s", t.best40to80Sec) else "-- s"
-            tvPerfElev.text = String.format(Locale.US, "%dm · %+.1f%%", t.elevGainM, t.slopePct)
-            if (!settings.bikeLeanAngleEnabled) {
-                tvPerfLean.text = "OFF"
-            } else {
-                val im = t.imu
-                tvPerfLean.text = String.format(
-                    Locale.US, "%.0f° · %.0f°/%.0f° · %.1fG",
-                    im.leanDeg, im.peakLeftDeg, im.peakRightDeg, im.longG
-                )
-            }
-        }
-
+        // --- TAB-GATED: SETTINGS ---
         if (activeTab == Tab.SETTINGS) {
+            if (t.connectionMessage != lastSettingsObdStatus) {
+                lastSettingsObdStatus = t.connectionMessage
+                tvSettingsObdStatus.text = t.connectionMessage
+            }
+            tvExportStatus.text = "${telemetryRepo.dataLogger.count} rows logged"
+            updateTpsCalPreview()
+            updateGearCalPreview()
             updateFuelCalStatus()
         }
 
-        // Advanced Cluster tab updates
+        // --- TAB-GATED: ADVANCED CLUSTER ---
         if (activeTab == Tab.ADVANCED_CLUSTER) {
             renderAdvancedCluster(t, profile)
         }
 
-        // Diagnostics tab updates
+        // --- TAB-GATED: DIAGNOSTICS ---
         if (activeTab == Tab.DIAGNOSTICS) {
             renderDiagnostics(t)
         }
@@ -2493,10 +2867,13 @@ class BikeDashboardActivity : SurfaceActivity() {
 
     private fun renderDiagnostics(t: BikeTelemetry) {
         val faultPresent = t.milOn || t.dtcCodes.isNotEmpty()
-        val milColor = if (faultPresent) themeHelper.red(isLightMode) else themeHelper.green(isLightMode)
-        tvDiagMilStatus.setText(if (faultPresent) R.string.bike_diag_mil_on else R.string.bike_diag_mil_ok)
-        tvDiagMilStatus.setTextColor(milColor)
-        ImageViewCompat.setImageTintList(ivDiagMilIcon, ColorStateList.valueOf(milColor))
+        if (lastDiagMilFault != faultPresent) {
+            lastDiagMilFault = faultPresent
+            val milColor = if (faultPresent) themeHelper.red(isLightMode) else themeHelper.green(isLightMode)
+            tvDiagMilStatus.setText(if (faultPresent) R.string.bike_diag_mil_on else R.string.bike_diag_mil_ok)
+            tvDiagMilStatus.setTextColor(milColor)
+            ImageViewCompat.setImageTintList(ivDiagMilIcon, ColorStateList.valueOf(milColor))
+        }
 
         val hv = t.healthVerdict
         val hvColor = when (hv.severity) {
@@ -2505,10 +2882,79 @@ class BikeDashboardActivity : SurfaceActivity() {
             HealthSeverity.WARN -> themeHelper.amber(isLightMode)
             HealthSeverity.CRIT -> themeHelper.red(isLightMode)
         }
-        tvDiagHealthVerdict.text = if (hv.detail.isNotBlank()) "HEALTH: ${hv.title} — ${hv.detail}" else "HEALTH: ${hv.title}"
-        tvDiagHealthVerdict.setTextColor(hvColor)
+        val hvText = if (hv.detail.isNotBlank()) "HEALTH: ${hv.title} — ${hv.detail}" else "HEALTH: ${hv.title}"
+        if (hvText != lastDiagHealthText) {
+            lastDiagHealthText = hvText
+            tvDiagHealthVerdict.text = hvText
+        }
+        if (hvColor != lastDiagHealthColor) {
+            lastDiagHealthColor = hvColor
+            tvDiagHealthVerdict.setTextColor(hvColor)
+        }
+
+        // Fuel Trim Health Badge
+        val ftBadge = t.fuelTrimStatus.label
+        val ftSummary = t.fuelTrimSummary
+        val ftColor = when (t.fuelTrimStatus) {
+            FuelTrimStatus.OK -> themeHelper.green(isLightMode)
+            FuelTrimStatus.UNKNOWN -> themeHelper.textMuted(isLightMode)
+            FuelTrimStatus.RUNNING_LEAN, FuelTrimStatus.RUNNING_RICH -> themeHelper.amber(isLightMode)
+            FuelTrimStatus.AIR_LEAK -> themeHelper.red(isLightMode)
+        }
+        if (ftBadge != lastDiagFuelTrimBadge) {
+            lastDiagFuelTrimBadge = ftBadge
+            tvDiagFuelTrimBadge.text = ftBadge
+        }
+        if (ftSummary != lastDiagFuelTrimSummary) {
+            lastDiagFuelTrimSummary = ftSummary
+            tvDiagFuelTrimSummary.text = ftSummary
+        }
+        if (ftColor != lastDiagFuelTrimColor) {
+            lastDiagFuelTrimColor = ftColor
+            tvDiagFuelTrimBadge.setTextColor(ftColor)
+        }
+
+        // Last Crank Dip Test
+        val crankStr = when {
+            t.crankMinVolt <= 0.1f -> "--"
+            t.crankWeak -> String.format(Locale.US, "%.1f V · WEAK BATTERY!", t.crankMinVolt)
+            else -> String.format(Locale.US, "%.1f V · HEALTHY", t.crankMinVolt)
+        }
+        val crankColor = when {
+            t.crankMinVolt <= 0.1f -> themeHelper.textMuted(isLightMode)
+            t.crankWeak -> themeHelper.red(isLightMode)
+            else -> themeHelper.green(isLightMode)
+        }
+        if (crankStr != lastDiagCrankStr) {
+            lastDiagCrankStr = crankStr
+            tvDiagCrankStatus.text = crankStr
+        }
+        if (crankColor != lastDiagCrankColor) {
+            lastDiagCrankColor = crankColor
+            tvDiagCrankStatus.setTextColor(crankColor)
+        }
+
+        // Subtle HEALTH alert pill
+        val showHealthAlert = t.crankWeak ||
+            t.fuelTrimStatus == FuelTrimStatus.RUNNING_LEAN ||
+            t.fuelTrimStatus == FuelTrimStatus.RUNNING_RICH ||
+            t.fuelTrimStatus == FuelTrimStatus.AIR_LEAK
+        val alertVis = if (showHealthAlert) View.VISIBLE else View.GONE
+        if (alertVis != lastDiagAlertVis) {
+            lastDiagAlertVis = alertVis
+            tvDiagHealthAlert.visibility = alertVis
+        }
+        if (showHealthAlert) {
+            val alertColor = if (t.crankWeak || t.fuelTrimStatus == FuelTrimStatus.AIR_LEAK) {
+                themeHelper.red(isLightMode)
+            } else {
+                themeHelper.amber(isLightMode)
+            }
+            tvDiagHealthAlert.setTextColor(alertColor)
+        }
+
         val ff = t.freezeFrame
-        tvDiagFreezeFrame.text = if (ff == null) {
+        val ffText = if (ff == null) {
             "VIN / Freeze-Frame (Mode 02): Tap Read DTCs while connected"
         } else {
             val parts = ArrayList<String>()
@@ -2520,6 +2966,10 @@ class BikeDashboardActivity : SurfaceActivity() {
             ff.throttlePct?.let { parts.add(String.format(Locale.US, "THR %.0f%%", it)) }
             ff.ltftPct?.let { parts.add(String.format(Locale.US, "LTFT %+.1f%%", it)) }
             if (parts.isEmpty()) "VIN / Freeze-Frame: None stored by ECU" else parts.joinToString(" · ")
+        }
+        if (ffText != lastDiagFreezeStr) {
+            lastDiagFreezeStr = ffText
+            tvDiagFreezeFrame.text = ffText
         }
 
         // DTC list

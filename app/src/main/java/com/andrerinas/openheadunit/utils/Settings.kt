@@ -3695,6 +3695,41 @@ class Settings(private val context: Context) {
         get() = prefs.getInt("bike-tach-style", 0)
         set(value) { prefs.edit().putInt("bike-tach-style", value).apply() }
 
+    /** Independent tachometer style for the Cluster tab (defaults to legacy bikeTachStyle). */
+    var bikeClusterTachStyle: Int
+        get() = prefs.getInt("bike-cluster-tach-style", bikeTachStyle)
+        set(value) { prefs.edit().putInt("bike-cluster-tach-style", value).apply() }
+
+    /** Independent tachometer style for the Dashboard tab (defaults to legacy bikeTachStyle). */
+    var bikeDashTachStyle: Int
+        get() = prefs.getInt("bike-dash-tach-style", bikeTachStyle)
+        set(value) { prefs.edit().putInt("bike-dash-tach-style", value).apply() }
+
+    /** Selected tachometer accent color preset id (0 = Auto native style colors). */
+    var bikeTachAccentColor: Int
+        get() = prefs.getInt("bike-tach-accent-color", 0)
+        set(value) { prefs.edit().putInt("bike-tach-accent-color", value).apply() }
+
+    /** Shows the horizontal 10-LED shift-lights strip on the Cluster screen. */
+    var bikeShiftLightsEnabled: Boolean
+        get() = prefs.getBoolean("bike-shift-lights-enabled", true)
+        set(value) { prefs.edit().putBoolean("bike-shift-lights-enabled", value).apply() }
+
+    /** Dynamically lowers amber/redline while engine coolant is cold (< 65°C). */
+    var bikeDynamicColdRedline: Boolean
+        get() = prefs.getBoolean("bike-dynamic-cold-redline", true)
+        set(value) { prefs.edit().putBoolean("bike-dynamic-cold-redline", value).apply() }
+
+    /** Lowest valid battery voltage observed during the last detected engine cranking event. */
+    var bikeLastCrankMinVolt: Float
+        get() = prefs.getFloat("bike-last-crank-min-volt", 0f)
+        set(value) { prefs.edit().putFloat("bike-last-crank-min-volt", value).apply() }
+
+    /** Epoch timestamp (ms) of the last detected engine cranking voltage dip. */
+    var bikeLastCrankTimeMs: Long
+        get() = prefs.getLong("bike-last-crank-time-ms", 0L)
+        set(value) { prefs.edit().putLong("bike-last-crank-time-ms", value).apply() }
+
     var bikeAdvancedClusterPidsCsv: String
         get() = prefs.getString("bike-adv-cluster-pids", "__ALL__") ?: "__ALL__"
         set(value) { prefs.edit().putString("bike-adv-cluster-pids", value).apply() }

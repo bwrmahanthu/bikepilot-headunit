@@ -7,7 +7,7 @@ import android.view.View
 import androidx.core.view.ViewCompat
 
 /**
- * Fullscreen Cluster tachometer view backed by the shared 5-style [TachometerRenderer].
+ * Fullscreen Cluster tachometer view backed by the shared 10-style [TachometerRenderer].
  */
 class CurvedRpmBarView @JvmOverloads constructor(
     context: Context,
@@ -18,6 +18,10 @@ class CurvedRpmBarView @JvmOverloads constructor(
     private val renderer = TachometerRenderer(this, context, isCompact = false)
 
     fun setStyle(style: TachometerStyle) = renderer.setStyle(style)
+
+    fun setAccentColor(accent: TachAccentColor) = renderer.setAccentColor(accent)
+
+    fun setSoftRedline(active: Boolean) = renderer.setSoftRedline(active)
 
     fun setLightMode(light: Boolean) = renderer.setLightMode(light)
 

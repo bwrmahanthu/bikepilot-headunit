@@ -2,6 +2,7 @@ package com.andrerinas.openheadunit.bike.model
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 import kotlin.math.abs
 
 enum class HealthSeverity { OK, INFO, WARN, CRIT }
@@ -21,6 +22,12 @@ data class WarmUpStatus(
 )
 
 enum class ShiftAlertLevel { NONE, AMBER, RED, OVER_TEMP, LOW_VOLT }
+
+data class EffectiveRedline(
+    val amberRpm: Int,
+    val redlineRpm: Int,
+    val coldRedlineActive: Boolean
+)
 
 data class FreezeFrameSnapshot(
     val vin: String? = null,
@@ -110,15 +117,44 @@ object BikeAnalytics {
         }
     }
 
+    fun computeEffectiveRedline(
+        profile: VehicleProfile,
+        coolantTempC: Int,
+        enabled: Boolean
+    ): EffectiveRedline {
+        if (!enabled || coolantTempC !in 1..64) {
+            return EffectiveRedline(
+                amberRpm = profile.amberRpm,
+                redlineRpm = profile.redlineRpm,
+                coldRedlineActive = false
+            )
+        }
+        val t = ((coolantTempC - 30f) / 35f).coerceIn(0f, 1f)
+        val minBound = (profile.topRpm / 3).coerceAtLeast(1500).coerceAtMost(profile.redlineRpm)
+        val coldStartRedline = (profile.redlineRpm * 0.68f).toInt().coerceIn(minBound, profile.redlineRpm)
+        val effRedline = (coldStartRedline + ((profile.redlineRpm - coldStartRedline) * t))
+            .toInt()
+            .coerceIn(minBound, profile.redlineRpm)
+        val effAmber = (effRedline - 500)
+            .coerceIn((profile.topRpm / 3).coerceAtLeast(1200).coerceAtMost(effRedline), effRedline)
+        return EffectiveRedline(
+            amberRpm = effAmber,
+            redlineRpm = effRedline,
+            coldRedlineActive = true
+        )
+    }
+
     fun evaluateSafetyAlert(t: BikeTelemetry, profile: VehicleProfile, enabled: Boolean): ShiftAlertLevel {
         if (!enabled) return ShiftAlertLevel.NONE
         val active = t.connectionState == ObdConnectionState.CONNECTED || t.connectionState == ObdConnectionState.DEMO
         if (!active || t.rpm < 300) return ShiftAlertLevel.NONE
+        val amber = if (t.effectiveAmberRpm > 0) t.effectiveAmberRpm else profile.amberRpm
+        val redline = if (t.effectiveRedlineRpm > 0) t.effectiveRedlineRpm else profile.redlineRpm
         return when {
             t.coolantTempC >= profile.coolantWarnC && t.coolantTempC > 0 -> ShiftAlertLevel.OVER_TEMP
             t.batteryVoltageV > 1.0f && t.batteryVoltageV < 12.2f && t.rpm > 1800 -> ShiftAlertLevel.LOW_VOLT
-            t.rpm >= profile.redlineRpm -> ShiftAlertLevel.RED
-            t.rpm >= profile.amberRpm -> ShiftAlertLevel.AMBER
+            t.rpm >= redline -> ShiftAlertLevel.RED
+            t.rpm >= amber -> ShiftAlertLevel.AMBER
             else -> ShiftAlertLevel.NONE
         }
     }
@@ -385,5 +421,189 @@ class ElevationTracker {
         lastAnchorDistKm = 0f
         gainMeters = 0
         slopePct = 0f
+    }
+}
+
+/**
+ * Rolling STFT (0106) and LTFT (0107) health analyzer.
+ * Accumulates ~36 warm closed-loop samples to detect lean, rich, or intake air-leak trends.
+ */
+class FuelTrimHealthTracker(private val capacity: Int = 36) {
+    private val stftBuf = FloatArray(capacity)
+    private var stftHead = 0
+    private var stftCount = 0
+
+    private val ltftBuf = FloatArray(capacity)
+    private var ltftHead = 0
+    private var ltftCount = 0
+
+    private val lowLoadBuf = BooleanArray(capacity)
+    private var lowLoadHead = 0
+    private var lowLoadCount = 0
+
+    var status: FuelTrimStatus = FuelTrimStatus.UNKNOWN
+        private set
+    var summary: String = "--"
+        private set
+    var avgStftPct: Float? = null
+        private set
+    var avgLtftPct: Float? = null
+        private set
+
+    fun update(
+        stftPct: Float?,
+        ltftPct: Float?,
+        coolantTempC: Int,
+        rpm: Int,
+        speedKmh: Float,
+        loadPct: Float,
+        fuelSystemStatus: String?
+    ) {
+        val isClosedLoop = fuelSystemStatus == null || fuelSystemStatus.contains("Closed", ignoreCase = true)
+        val eligible = coolantTempC >= 55 && rpm > 900 && isClosedLoop
+        if (!eligible) return
+
+        var added = false
+        if (stftPct != null && stftPct.isFinite() && stftPct in -50f..50f) {
+            stftBuf[stftHead] = stftPct
+            stftHead = (stftHead + 1) % capacity
+            if (stftCount < capacity) stftCount++
+            added = true
+        }
+        if (ltftPct != null && ltftPct.isFinite() && ltftPct in -50f..50f) {
+            ltftBuf[ltftHead] = ltftPct
+            ltftHead = (ltftHead + 1) % capacity
+            if (ltftCount < capacity) ltftCount++
+            added = true
+        }
+        if (!added) return
+
+        lowLoadBuf[lowLoadHead] = (speedKmh < 8f || loadPct < 28f)
+        lowLoadHead = (lowLoadHead + 1) % capacity
+        if (lowLoadCount < capacity) lowLoadCount++
+
+        val sAvg = if (stftCount > 0) mean(stftBuf, stftCount) else null
+        val lAvg = if (ltftCount > 0) mean(ltftBuf, ltftCount) else null
+        avgStftPct = sAvg
+        avgLtftPct = lAvg
+
+        val sText = if (sAvg != null) String.format(Locale.US, "S%+.1f%%", sAvg) else "S--"
+        val lText = if (lAvg != null) String.format(Locale.US, "L%+.1f%%", lAvg) else "L--"
+        summary = "$sText $lText"
+
+        val totalSamples = stftCount + ltftCount
+        if (totalSamples < MIN_SAMPLES) {
+            status = FuelTrimStatus.UNKNOWN
+            return
+        }
+
+        val s = sAvg ?: 0f
+        val l = lAvg ?: 0f
+        val combined = s + l
+        var lowLoadHits = 0
+        for (i in 0 until lowLoadCount) {
+            if (lowLoadBuf[i]) lowLoadHits++
+        }
+        val lowLoadRatio = if (lowLoadCount > 0) lowLoadHits.toFloat() / lowLoadCount else 0f
+
+        status = when {
+            (abs(l) >= 12f && l > 0f && s >= 6f) || combined >= 15f ->
+                if (lowLoadRatio >= 0.5f) FuelTrimStatus.AIR_LEAK else FuelTrimStatus.RUNNING_LEAN
+            combined <= -14f -> FuelTrimStatus.RUNNING_RICH
+            else -> FuelTrimStatus.OK
+        }
+    }
+
+    fun reset() {
+        stftHead = 0
+        stftCount = 0
+        ltftHead = 0
+        ltftCount = 0
+        lowLoadHead = 0
+        lowLoadCount = 0
+        avgStftPct = null
+        avgLtftPct = null
+        status = FuelTrimStatus.UNKNOWN
+        summary = "--"
+    }
+
+    private fun mean(buf: FloatArray, count: Int): Float {
+        var sum = 0f
+        for (i in 0 until count) sum += buf[i]
+        return sum / count
+    }
+
+    companion object {
+        private const val MIN_SAMPLES = 10
+    }
+}
+
+/**
+ * Monitors battery voltage dip during engine cranking (~3s window) to flag weak batteries.
+ * Valid crank voltages are clamped to `5.0..16.5 V`; `<= 9.59 V` is flagged weak.
+ */
+class CrankDipTracker(
+    initialMinVolt: Float = 0f,
+    initialTimeMs: Long = 0L
+) {
+    var minVolt: Float = if (initialMinVolt in VALID_VOLT_MIN..VALID_VOLT_MAX) initialMinVolt else 0f
+        private set
+    var lastCrankTimeMs: Long = initialTimeMs.coerceAtLeast(0L)
+        private set
+
+    val isWeak: Boolean
+        get() = minVolt in VALID_VOLT_MIN..WEAK_THRESHOLD_V
+
+    private var prevRpm = 0
+    private var baselineVolt = 0f
+    private var crankActive = false
+    private var crankStartMs = 0L
+    private var activeMinVolt = 99f
+
+    /**
+     * Feeds a live sample; returns `true` when a cranking window finishes and callers should
+     * persist [minVolt] and [lastCrankTimeMs] to Settings.
+     */
+    fun update(rpm: Int, voltageV: Float, nowMs: Long, wallClockMs: Long = System.currentTimeMillis()): Boolean {
+        val validVolt = voltageV.isFinite() && voltageV in VALID_VOLT_MIN..VALID_VOLT_MAX
+        var completed = false
+
+        val rpmCrankTrigger = prevRpm < 120 && rpm > 250
+        val voltDropTrigger = validVolt && baselineVolt >= 11.4f && (baselineVolt - voltageV) >= 1.2f
+
+        if (!crankActive && (rpmCrankTrigger || voltDropTrigger)) {
+            crankActive = true
+            crankStartMs = nowMs
+            activeMinVolt = if (validVolt) voltageV else 99f
+        } else if (crankActive) {
+            if (validVolt && voltageV < activeMinVolt) {
+                activeMinVolt = voltageV
+            }
+            val elapsed = nowMs - crankStartMs
+            val recovered = elapsed >= 600L && rpm > 600 && validVolt && voltageV >= 11.5f
+            if (elapsed >= CRANK_WINDOW_MS || recovered) {
+                crankActive = false
+                if (activeMinVolt in VALID_VOLT_MIN..VALID_VOLT_MAX) {
+                    minVolt = activeMinVolt
+                    lastCrankTimeMs = wallClockMs
+                    completed = true
+                }
+            }
+        }
+
+        if (!crankActive && validVolt && rpm < 120) {
+            baselineVolt = if (baselineVolt <= 0f) voltageV else (baselineVolt * 0.85f + voltageV * 0.15f)
+        } else if (!crankActive && validVolt && baselineVolt <= 0f) {
+            baselineVolt = voltageV
+        }
+        prevRpm = rpm
+        return completed
+    }
+
+    companion object {
+        private const val VALID_VOLT_MIN = 5.0f
+        private const val VALID_VOLT_MAX = 16.5f
+        private const val WEAK_THRESHOLD_V = 9.59f
+        private const val CRANK_WINDOW_MS = 3_000L
     }
 }

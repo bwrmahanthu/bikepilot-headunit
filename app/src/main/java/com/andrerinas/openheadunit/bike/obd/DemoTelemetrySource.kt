@@ -61,7 +61,7 @@ class DemoTelemetrySource {
     private var currentRpm = 1350f
     private var currentSpeedKmh = 0f
     private var currentThrottle = 2f
-    private var coolantTempC = 30f
+    private var coolantTempC = 42f
     private var avgMaf = 2.8f
     private var tickCounter = 0
 
@@ -77,7 +77,7 @@ class DemoTelemetrySource {
         currentRpm = 1350f
         currentSpeedKmh = 0f
         currentThrottle = 2f
-        coolantTempC = 30f
+        coolantTempC = 42f
         avgMaf = 2.8f
         tickCounter = 0
         cachedRawPids = emptyList()
@@ -160,9 +160,9 @@ class DemoTelemetrySource {
         val rpmAlpha = (safeDt * 6.5).toFloat().coerceIn(0f, 1f)
         currentRpm += (targetRpm - currentRpm) * rpmAlpha
 
-        // Realistic coolant warm-up curve: 30°C -> ~92°C asymptotically with slight thermostat ripple.
+        // Realistic coolant warm-up curve: 42°C -> ~92°C asymptotically (shows dynamic cold redline initially).
         val targetTemp = 91.5f + (sin(elapsedSec * 0.25) * 1.5).toFloat()
-        val warmRate = if (coolantTempC < 75f) 0.085 else 0.045
+        val warmRate = if (coolantTempC < 65f) 0.055 else if (coolantTempC < 75f) 0.075 else 0.045
         coolantTempC += ((targetTemp - coolantTempC) * (safeDt * warmRate).toFloat())
 
         val rpmInt = currentRpm.roundToInt().coerceIn(0, profile.topRpm)
@@ -204,8 +204,8 @@ class DemoTelemetrySource {
 
         val demoAdv = AdvancedTelemetry(
             timingAdvanceDeg = 12f + (sin(elapsedSec * 0.7) * 8.0).toFloat(),
-            stftPct = (sin(elapsedSec * 1.1) * 2.5).toFloat(),
-            ltftPct = 1.6f,
+            stftPct = (sin(elapsedSec * 1.1) * 2.8).toFloat(),
+            ltftPct = (1.6 + sin(elapsedSec * 0.14) * 0.7).toFloat(),
             baroKpa = 99,
             altitudeM = BikeCalculations.estimateAltitudeMeters(99),
             runTimeSec = elapsedSec.toInt(),

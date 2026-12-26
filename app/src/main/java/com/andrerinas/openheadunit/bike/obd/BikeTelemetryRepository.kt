@@ -3,13 +3,17 @@ package com.andrerinas.openheadunit.bike.obd
 import android.content.Context
 import android.os.SystemClock
 import com.andrerinas.openheadunit.bike.model.AccelTimerTracker
+import com.andrerinas.openheadunit.bike.model.ActiveTabMode
 import com.andrerinas.openheadunit.bike.model.AdvancedPidItem
 import com.andrerinas.openheadunit.bike.model.AdvancedTelemetry
 import com.andrerinas.openheadunit.bike.model.BikeAnalytics
 import com.andrerinas.openheadunit.bike.model.BikeCalculations
 import com.andrerinas.openheadunit.bike.model.BikeTelemetry
+import com.andrerinas.openheadunit.bike.model.CrankDipTracker
 import com.andrerinas.openheadunit.bike.model.ElevationTracker
 import com.andrerinas.openheadunit.bike.model.FreezeFrameSnapshot
+import com.andrerinas.openheadunit.bike.model.FuelTrimHealthTracker
+import com.andrerinas.openheadunit.bike.model.FuelTrimStatus
 import com.andrerinas.openheadunit.bike.model.ImuSnapshot
 import com.andrerinas.openheadunit.bike.model.ObdConnectionState
 import com.andrerinas.openheadunit.bike.model.RawPidEntry
@@ -60,6 +64,12 @@ class BikeTelemetryRepository(
     private var lastFlushedFuelEmaKmL = fuelEmaKmL
     private var lastDistanceFlushMs = 0L
 
+    private val fuelTrimTracker = FuelTrimHealthTracker()
+    private val crankDipTracker = CrankDipTracker(
+        initialMinVolt = settings.bikeLastCrankMinVolt,
+        initialTimeMs = settings.bikeLastCrankTimeMs
+    )
+
     private val _telemetry = MutableStateFlow(
         BikeTelemetry(
             avgFuelKmL = avgFuelKmL,
@@ -73,7 +83,11 @@ class BikeTelemetryRepository(
             trip2DistanceKm = trip2DistanceKm,
             odometerKm = odometerKm,
             connectionState = ObdConnectionState.DISCONNECTED,
-            connectionMessage = "Idle"
+            connectionMessage = "Idle",
+            crankMinVolt = crankDipTracker.minVolt,
+            crankWeak = crankDipTracker.isWeak,
+            effectiveAmberRpm = _profile.value.amberRpm,
+            effectiveRedlineRpm = _profile.value.redlineRpm
         )
     )
     val telemetry: StateFlow<BikeTelemetry> = _telemetry.asStateFlow()
@@ -131,6 +145,11 @@ class BikeTelemetryRepository(
 
     init {
         refreshSecondaryPidFilter()
+    }
+
+    /** Adjusts ELM327 secondary PID cadence for the active tab without stopping advanced PIDs. */
+    fun setActiveTabMode(mode: ActiveTabMode) {
+        bluetoothSource.setActiveTabMode(mode)
     }
 
     /** Updates the ELM327 secondary PID polling filter from Settings. */
@@ -359,7 +378,9 @@ class BikeTelemetryRepository(
             lastGearRpm = 0
             latestRawSpeedKmh = 0f
             prevScoreSpeedKmh = 0f
+            fuelTrimTracker.reset()
             val cur = _telemetry.value
+            val effRedline = BikeAnalytics.computeEffectiveRedline(_profile.value, 0, settings.bikeDynamicColdRedline)
             pushHistoryIfDueLocked(nowMs(), 0f, 0f, 0f, 0f)
             cur.copy(
                 rpm = 0,
@@ -380,6 +401,13 @@ class BikeTelemetryRepository(
                 warmUp = BikeAnalytics.evaluateWarmUp(cur.copy(rpm = 0, connectionState = state)),
                 safetyAlert = com.andrerinas.openheadunit.bike.model.ShiftAlertLevel.NONE,
                 healthVerdict = BikeAnalytics.evaluateEngineHealth(cur.copy(rpm = 0, connectionState = state), _profile.value),
+                fuelTrimStatus = FuelTrimStatus.UNKNOWN,
+                fuelTrimSummary = "--",
+                crankMinVolt = crankDipTracker.minVolt,
+                crankWeak = crankDipTracker.isWeak,
+                effectiveAmberRpm = effRedline.amberRpm,
+                effectiveRedlineRpm = effRedline.redlineRpm,
+                coldRedlineActive = effRedline.coldRedlineActive,
                 advanced = cur.advanced.copy(
                     timingAdvanceDeg = null,
                     stftPct = null,
@@ -552,10 +580,14 @@ class BikeTelemetryRepository(
             g to tripDistanceKm
         }
         val effectiveAvg = if (cur.avgFuelKmL > 0f) cur.avgFuelKmL else clean.baselineKmL
+        val effRedline = BikeAnalytics.computeEffectiveRedline(clean, cur.coolantTempC, settings.bikeDynamicColdRedline)
         _telemetry.value = cur.copy(
             gearNumber = gear,
             gearLabel = BikeCalculations.gearLabel(gear, clean),
-            estimatedRangeKm = BikeCalculations.estimateRangeKm(effectiveAvg, clean.tankCapacityL, tripKm)
+            estimatedRangeKm = BikeCalculations.estimateRangeKm(effectiveAvg, clean.tankCapacityL, tripKm),
+            effectiveAmberRpm = effRedline.amberRpm,
+            effectiveRedlineRpm = effRedline.redlineRpm,
+            coldRedlineActive = effRedline.coldRedlineActive
         )
     }
 
@@ -730,6 +762,20 @@ class BikeTelemetryRepository(
             lastGear = frame.gear
 
             pushHistoryIfDueLocked(nowMs, frame.rpm.toFloat(), speedKmh, frame.coolantTempC.toFloat(), frame.throttlePct)
+            fuelTrimTracker.update(
+                stftPct = frame.advanced.stftPct,
+                ltftPct = frame.advanced.ltftPct,
+                coolantTempC = frame.coolantTempC,
+                rpm = frame.rpm,
+                speedKmh = speedKmh,
+                loadPct = frame.engineLoadPct,
+                fuelSystemStatus = frame.advanced.fuelSystemStatus
+            )
+            val effRedline = BikeAnalytics.computeEffectiveRedline(
+                profile = profile,
+                coolantTempC = frame.coolantTempC,
+                enabled = settings.bikeDynamicColdRedline
+            )
 
             val rawSnap = _telemetry.value.copy(
                 rpm = frame.rpm,
@@ -770,7 +816,14 @@ class BikeTelemetryRepository(
                 last0to60Sec = accelTimers.last0to60Sec,
                 last0to100Sec = accelTimers.last0to100Sec,
                 last40to80Sec = accelTimers.last40to80Sec,
-                imu = currentImu
+                imu = currentImu,
+                fuelTrimStatus = fuelTrimTracker.status,
+                fuelTrimSummary = fuelTrimTracker.summary,
+                crankMinVolt = crankDipTracker.minVolt,
+                crankWeak = crankDipTracker.isWeak,
+                effectiveAmberRpm = effRedline.amberRpm,
+                effectiveRedlineRpm = effRedline.redlineRpm,
+                coldRedlineActive = effRedline.coldRedlineActive
             )
             rawSnap.copy(
                 warmUp = BikeAnalytics.evaluateWarmUp(rawSnap),
@@ -925,6 +978,24 @@ class BikeTelemetryRepository(
             }
 
             pushHistoryIfDueLocked(nowMs, rpm.toFloat(), speedKmh, coolant.toFloat(), throttle)
+            fuelTrimTracker.update(
+                stftPct = incAdv.stftPct,
+                ltftPct = incAdv.ltftPct,
+                coolantTempC = coolant,
+                rpm = rpm,
+                speedKmh = speedKmh,
+                loadPct = load,
+                fuelSystemStatus = mergedAdv.fuelSystemStatus
+            )
+            if (crankDipTracker.update(rpm, voltage, nowMs)) {
+                settings.bikeLastCrankMinVolt = crankDipTracker.minVolt
+                settings.bikeLastCrankTimeMs = crankDipTracker.lastCrankTimeMs
+            }
+            val effRedline = BikeAnalytics.computeEffectiveRedline(
+                profile = profile,
+                coolantTempC = coolant,
+                enabled = settings.bikeDynamicColdRedline
+            )
 
             val rawSnap = cur.copy(
                 rpm = rpm,
@@ -963,7 +1034,14 @@ class BikeTelemetryRepository(
                 last0to60Sec = accelTimers.last0to60Sec,
                 last0to100Sec = accelTimers.last0to100Sec,
                 last40to80Sec = accelTimers.last40to80Sec,
-                imu = currentImu
+                imu = currentImu,
+                fuelTrimStatus = fuelTrimTracker.status,
+                fuelTrimSummary = fuelTrimTracker.summary,
+                crankMinVolt = crankDipTracker.minVolt,
+                crankWeak = crankDipTracker.isWeak,
+                effectiveAmberRpm = effRedline.amberRpm,
+                effectiveRedlineRpm = effRedline.redlineRpm,
+                coldRedlineActive = effRedline.coldRedlineActive
             )
             rawSnap.copy(
                 warmUp = BikeAnalytics.evaluateWarmUp(rawSnap),

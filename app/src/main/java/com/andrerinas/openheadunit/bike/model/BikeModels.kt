@@ -64,6 +64,22 @@ enum class ObdConnectionState {
     ERROR
 }
 
+/** Fuel-mixture health classification derived from rolling STFT/LTFT averages. */
+enum class FuelTrimStatus(val label: String) {
+    OK("MIX OK"),
+    UNKNOWN("LEARNING"),
+    RUNNING_LEAN("LEAN"),
+    RUNNING_RICH("RICH"),
+    AIR_LEAK("AIR LEAK")
+}
+
+/** Adaptive ELM327 secondary-PID polling cadence matched to the visible tab. */
+enum class ActiveTabMode {
+    FULL_ADV,
+    NORMAL,
+    NAV_LIGHT
+}
+
 /** Decoded diagnostic trouble code (SAE J2012 format, e.g. P0300). */
 data class DtcCode(
     val code: String,
@@ -356,5 +372,12 @@ data class BikeTelemetry(
     val imu: ImuSnapshot = ImuSnapshot(),
     val warmUp: WarmUpStatus = WarmUpStatus(WarmUpStage.OFF, "OFF", 0),
     val safetyAlert: ShiftAlertLevel = ShiftAlertLevel.NONE,
-    val healthVerdict: HealthVerdict = HealthVerdict(HealthSeverity.INFO, "Waiting for ECU", "")
+    val healthVerdict: HealthVerdict = HealthVerdict(HealthSeverity.INFO, "Waiting for ECU", ""),
+    val fuelTrimStatus: FuelTrimStatus = FuelTrimStatus.UNKNOWN,
+    val fuelTrimSummary: String = "--",
+    val crankMinVolt: Float = 0f,
+    val crankWeak: Boolean = false,
+    val effectiveAmberRpm: Int = 0,
+    val effectiveRedlineRpm: Int = 0,
+    val coldRedlineActive: Boolean = false
 )

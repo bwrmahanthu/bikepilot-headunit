@@ -11,6 +11,7 @@ import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
 import java.io.File
+import com.andrerinas.openheadunit.bike.model.ActiveTabMode
 import com.andrerinas.openheadunit.bike.model.AdvancedTelemetry
 import com.andrerinas.openheadunit.bike.model.BikeCalculations
 import com.andrerinas.openheadunit.bike.model.DtcCode
@@ -382,6 +383,17 @@ class Elm327BluetoothSource(private val context: Context) {
     @Volatile
     private var useSingleFrameSuffix = true
 
+    @Volatile
+    private var replyHintFailures = 0
+
+    @Volatile
+    private var activeTabMode: ActiveTabMode = ActiveTabMode.NORMAL
+
+    /** Adjusts secondary PID polling cadence without disabling advanced PIDs while riding. */
+    fun setActiveTabMode(mode: ActiveTabMode) {
+        activeTabMode = mode
+    }
+
     /** Optional filter controlling which secondary PIDs are polled (null = poll all supported). */
     @Volatile
     var secondaryPidFilter: ((String) -> Boolean)? = null
@@ -389,11 +401,27 @@ class Elm327BluetoothSource(private val context: Context) {
     private suspend fun queryFastPid(pidCmd: String): String {
         if (useSingleFrameSuffix && pidCmd.startsWith("01") && pidCmd.length == 4) {
             val res = sendCommand("${pidCmd}1")
-            if (res.contains("?") || res.contains("ERR", ignoreCase = true) || res.contains("FORMAT", ignoreCase = true)) {
-                useSingleFrameSuffix = false
-            } else {
-                return res
+            val expectedHeader = "41${pidCmd.substring(2).uppercase(Locale.US)}"
+            val compact = res.uppercase(Locale.US).replace(Regex("[^0-9A-F]"), "")
+            val isNoDataOrBusWait = res.contains("NO DATA", ignoreCase = true) ||
+                res.contains("STOPPED", ignoreCase = true) ||
+                res.contains("UNABLE", ignoreCase = true) ||
+                res.contains("SEARCHING", ignoreCase = true)
+            val isHintError = res.isBlank() ||
+                res.contains("?") ||
+                res.contains("ERR", ignoreCase = true) ||
+                res.contains("FORMAT", ignoreCase = true) ||
+                (!isNoDataOrBusWait && !compact.contains(expectedHeader))
+            if (isHintError) {
+                replyHintFailures++
+                if (replyHintFailures >= MAX_REPLY_HINT_FAILURES) {
+                    useSingleFrameSuffix = false
+                    AppLog.i(TAG, "ELM327 reply-length hints disabled after $replyHintFailures failures; using standard PIDs")
+                }
+                return sendCommand(pidCmd)
             }
+            replyHintFailures = 0
+            return res
         }
         return sendCommand(pidCmd)
     }
@@ -404,6 +432,7 @@ class Elm327BluetoothSource(private val context: Context) {
     ) {
         fun has(pid: String): Boolean = supportedPids.isEmpty() || supportedPids.contains(pid)
         useSingleFrameSuffix = true
+        replyHintFailures = 0
 
         // Build round-robin list of secondary live PIDs (polled ONLY during steady cruise/idle).
         // Core safety/dashboard/health PIDs stay enabled; optional PIDs honor Advanced Cluster selection.
@@ -467,46 +496,84 @@ class Elm327BluetoothSource(private val context: Context) {
                     rawList.add(RawPidEntry("010C", "Engine RPM", "$rpm rpm", Elm327Protocol.extractRawHex(rpmRaw)))
                 }
 
-                // RPM-priority slot: alternate Speed / Throttle / MAF (+ Secondary only when steady).
+                // RPM-priority slot: adapt secondary PID cadence to visible tab without dropping advanced data.
+                val tabMode = activeTabMode
                 var speed: Int? = null
                 var throttle: Float? = null
                 var maf: Float? = null
+                var fastCoolant: Int? = null
+                var fastVolt: Float? = null
                 var doSecondary = false
 
-                when (cycle % 4) {
-                    0 -> {
-                        val speedRaw = queryFastPid("010D")
-                        speed = Elm327Protocol.parseSpeed(speedRaw)
-                        if (speed != null) rawList.add(RawPidEntry("010D", "Vehicle Speed", "$speed km/h", Elm327Protocol.extractRawHex(speedRaw)))
-                    }
-                    1 -> {
-                        val throttleRaw = queryFastPid("0111")
-                        throttle = Elm327Protocol.parseThrottle(throttleRaw)
-                        if (throttle != null) {
-                            rawList.add(RawPidEntry("0111", "Throttle Pos", String.format(Locale.US, "%.1f%%", throttle), Elm327Protocol.extractRawHex(throttleRaw)))
+                if (tabMode == ActiveTabMode.NAV_LIGHT) {
+                    when (cycle % 4) {
+                        0 -> {
+                            val speedRaw = queryFastPid("010D")
+                            speed = Elm327Protocol.parseSpeed(speedRaw)
+                            if (speed != null) rawList.add(RawPidEntry("010D", "Vehicle Speed", "$speed km/h", Elm327Protocol.extractRawHex(speedRaw)))
                         }
-                    }
-                    2 -> {
-                        val speedRaw = queryFastPid("010D")
-                        speed = Elm327Protocol.parseSpeed(speedRaw)
-                        if (speed != null) rawList.add(RawPidEntry("010D", "Vehicle Speed", "$speed km/h", Elm327Protocol.extractRawHex(speedRaw)))
-                        if (revBoostTicks <= 0 && has("10")) {
-                            val mRaw = queryFastPid("0110")
-                            maf = Elm327Protocol.parseMaf(mRaw)
-                            if (maf != null) rawList.add(RawPidEntry("0110", "MAF Airflow", String.format(Locale.US, "%.2f g/s", maf), Elm327Protocol.extractRawHex(mRaw)))
-                        }
-                    }
-                    else -> {
-                        if (revBoostTicks <= 0) {
-                            doSecondary = true
-                        } else {
-                            // During rapid revving, keep polling throttle instead of slow secondary PIDs.
+                        1 -> {
                             val throttleRaw = queryFastPid("0111")
                             throttle = Elm327Protocol.parseThrottle(throttleRaw)
                             if (throttle != null) {
                                 rawList.add(RawPidEntry("0111", "Throttle Pos", String.format(Locale.US, "%.1f%%", throttle), Elm327Protocol.extractRawHex(throttleRaw)))
                             }
                         }
+                        2 -> {
+                            val coolantRaw = queryFastPid("0105")
+                            fastCoolant = Elm327Protocol.parseCoolantTemp(coolantRaw)
+                            if (fastCoolant != null) rawList.add(RawPidEntry("0105", "Coolant Temp", "$fastCoolant °C", Elm327Protocol.extractRawHex(coolantRaw)))
+                        }
+                        else -> {
+                            val voltCmd = if (supportedPids.contains("42")) "0142" else "ATRV"
+                            val vRaw = if (voltCmd == "0142") queryFastPid("0142") else sendCommand("ATRV")
+                            fastVolt = Elm327Protocol.parseModuleVoltage(vRaw) ?: Elm327Protocol.parseAtrvVoltage(vRaw)
+                            if (fastVolt != null) {
+                                rawList.add(RawPidEntry(voltCmd, "Battery Voltage", String.format(Locale.US, "%.1f V", fastVolt), vRaw.replace(">", "").trim()))
+                            }
+                        }
+                    }
+                    if (revBoostTicks <= 0 && cycle % 5 == 4) {
+                        doSecondary = true
+                    }
+                } else {
+                    when (cycle % 4) {
+                        0 -> {
+                            val speedRaw = queryFastPid("010D")
+                            speed = Elm327Protocol.parseSpeed(speedRaw)
+                            if (speed != null) rawList.add(RawPidEntry("010D", "Vehicle Speed", "$speed km/h", Elm327Protocol.extractRawHex(speedRaw)))
+                        }
+                        1 -> {
+                            val throttleRaw = queryFastPid("0111")
+                            throttle = Elm327Protocol.parseThrottle(throttleRaw)
+                            if (throttle != null) {
+                                rawList.add(RawPidEntry("0111", "Throttle Pos", String.format(Locale.US, "%.1f%%", throttle), Elm327Protocol.extractRawHex(throttleRaw)))
+                            }
+                        }
+                        2 -> {
+                            val speedRaw = queryFastPid("010D")
+                            speed = Elm327Protocol.parseSpeed(speedRaw)
+                            if (speed != null) rawList.add(RawPidEntry("010D", "Vehicle Speed", "$speed km/h", Elm327Protocol.extractRawHex(speedRaw)))
+                            if (revBoostTicks <= 0 && has("10")) {
+                                val mRaw = queryFastPid("0110")
+                                maf = Elm327Protocol.parseMaf(mRaw)
+                                if (maf != null) rawList.add(RawPidEntry("0110", "MAF Airflow", String.format(Locale.US, "%.2f g/s", maf), Elm327Protocol.extractRawHex(mRaw)))
+                            }
+                        }
+                        else -> {
+                            if (revBoostTicks > 0) {
+                                // During rapid revving, keep polling throttle instead of slow secondary PIDs.
+                                val throttleRaw = queryFastPid("0111")
+                                throttle = Elm327Protocol.parseThrottle(throttleRaw)
+                                if (throttle != null) {
+                                    rawList.add(RawPidEntry("0111", "Throttle Pos", String.format(Locale.US, "%.1f%%", throttle), Elm327Protocol.extractRawHex(throttleRaw)))
+                                }
+                            }
+                        }
+                    }
+                    val secInterval = if (tabMode == ActiveTabMode.FULL_ADV) 2 else 3
+                    if (revBoostTicks <= 0 && cycle % secInterval == secInterval - 1) {
+                        doSecondary = true
                     }
                 }
                 if (revBoostTicks > 0) {
@@ -523,8 +590,10 @@ class Elm327BluetoothSource(private val context: Context) {
                         ObdRawSample(
                             rpm = rpm,
                             speedKmh = speed,
+                            coolantTempC = fastCoolant,
                             throttlePct = throttle,
                             mafGps = maf,
+                            batteryVoltageV = fastVolt,
                             supportedPids = supportedPids,
                             rawPids = rawList.toList()
                         )
@@ -584,8 +653,8 @@ class Elm327BluetoothSource(private val context: Context) {
                         "OBD_PERF",
                         String.format(
                             Locale.US,
-                            "rpmHz=%.2f avgRpmMs=%d singleFrame=%s boostTicks=%d secPids=%d lastRpm=%d",
-                            hz, avgMs, useSingleFrameSuffix, perfBoostTicks, perfSecReads, lastRpm
+                            "rpmHz=%.2f avgRpmMs=%d singleFrame=%s tabMode=%s boostTicks=%d secPids=%d lastRpm=%d",
+                            hz, avgMs, useSingleFrameSuffix, activeTabMode, perfBoostTicks, perfSecReads, lastRpm
                         )
                     )
                     perfWindowStartMs = nowPerf
@@ -968,6 +1037,7 @@ class Elm327BluetoothSource(private val context: Context) {
         private const val COMMAND_TIMEOUT_MS = 1_200L
         private const val POLL_INTERVAL_MS = 0L
         private const val MAX_CONSECUTIVE_ERRORS = 3
+        private const val MAX_REPLY_HINT_FAILURES = 2
 
         /** Returns true if the app holds permission to inspect/connect paired Bluetooth Classic devices. */
         fun hasBluetoothConnectPermission(context: Context): Boolean {

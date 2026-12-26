@@ -10,7 +10,7 @@ import android.view.View
 import androidx.core.view.ViewCompat
 
 /**
- * Compact Dashboard card tachometer view backed by the shared 5-style [TachometerRenderer],
+ * Compact Dashboard card tachometer view backed by the shared 10-style [TachometerRenderer],
  * with an optional cached italic RPM readout tucked cleanly below the horizontal run.
  */
 class HorizontalCurvedRpmBarView @JvmOverloads constructor(
@@ -39,6 +39,10 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
     }
 
     fun setStyle(style: TachometerStyle) = renderer.setStyle(style)
+
+    fun setAccentColor(accent: TachAccentColor) = renderer.setAccentColor(accent)
+
+    fun setSoftRedline(active: Boolean) = renderer.setSoftRedline(active)
 
     fun setShowRpmReadout(show: Boolean) {
         if (this.showRpmReadout == show) return

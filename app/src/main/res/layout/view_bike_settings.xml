@@ -1349,7 +1349,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Full-width Tachometer Style Picker (applies to both Cluster & Dashboard) -->
+        <!-- Full-width Tachometer Style Picker (independent Cluster / Dashboard / Both + 6 Accent Colors) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -1377,25 +1377,89 @@
                     android:layout_marginLeft="6dp"
                     android:layout_weight="1"
                     android:letterSpacing="0.06"
-                    android:text="TACHOMETER DESIGN (CLUSTER &amp; DASHBOARD)"
+                    android:maxLines="1"
+                    android:text="TACHOMETER DESIGN"
                     android:textColor="@color/bike_text_primary"
                     android:textSize="10sp"
                     android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/tv_tach_style_desc"
+                <!-- Segmented Target Selector: Cluster | Dashboard | Both -->
+                <LinearLayout
+                    android:id="@+id/tach_target_row"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:text="Slanted micro-blades with fiber-optic rail"
-                    android:textColor="@color/bike_text_muted"
-                    android:textSize="8.5sp" />
+                    android:layout_height="26dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btn_tach_target_cluster"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bike_btn_secondary"
+                        android:tag="bg_btn_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:paddingLeft="9dp"
+                        android:paddingRight="9dp"
+                        android:text="Cluster"
+                        android:textColor="@color/bike_text_primary"
+                        android:textSize="9sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btn_tach_target_dashboard"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:layout_marginLeft="4dp"
+                        android:background="@drawable/bike_btn_secondary"
+                        android:tag="bg_btn_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:paddingLeft="9dp"
+                        android:paddingRight="9dp"
+                        android:text="Dashboard"
+                        android:textColor="@color/bike_text_primary"
+                        android:textSize="9sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btn_tach_target_both"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:layout_marginLeft="4dp"
+                        android:background="@drawable/bike_btn_primary"
+                        android:tag="bg_btn_primary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:paddingLeft="10dp"
+                        android:paddingRight="10dp"
+                        android:text="Both"
+                        android:textColor="#000000"
+                        android:textSize="9sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/tv_tach_style_desc"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Slanted micro-blades with fiber-optic rail"
+                android:textColor="@color/bike_text_muted"
+                android:textSize="8.5sp" />
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="5dp"
                 android:layout_marginBottom="6dp"
                 android:background="@color/bike_divider" />
 
@@ -1413,12 +1477,46 @@
                     android:layout_height="match_parent" />
             </FrameLayout>
 
+            <!-- 10 Style Buttons in 2 rows x 5 columns -->
             <LinearLayout
-                android:id="@+id/tach_style_buttons_row"
+                android:id="@+id/tach_style_buttons_row_1"
                 android:layout_width="match_parent"
-                android:layout_height="32dp"
+                android:layout_height="31dp"
                 android:layout_marginTop="7dp"
                 android:orientation="horizontal" />
+
+            <LinearLayout
+                android:id="@+id/tach_style_buttons_row_2"
+                android:layout_width="match_parent"
+                android:layout_height="31dp"
+                android:layout_marginTop="5dp"
+                android:orientation="horizontal" />
+
+            <!-- 6-Swatch Accent Color Picker -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="7dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="8dp"
+                    android:letterSpacing="0.05"
+                    android:text="ACCENT"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/tach_accent_row"
+                    android:layout_width="0dp"
+                    android:layout_height="28dp"
+                    android:layout_weight="1"
+                    android:orientation="horizontal" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Full-width Smart Features & Maintenance Card -->
@@ -1509,6 +1607,43 @@
                     android:layout_marginLeft="12dp"
                     android:layout_weight="1"
                     android:text="Lean Angle Sensor (IMU)"
+                    android:textColor="@color/bike_text_secondary"
+                    android:textSize="10sp"
+                    android:thumb="@drawable/bike_switch_thumb"
+                    app:switchPadding="6dp"
+                    app:thumbTint="@color/bike_switch_thumb_tint"
+                    app:track="@drawable/bike_switch_track"
+                    app:trackTint="@color/bike_switch_track_tint" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switch_shift_lights"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Top Shift Lights Strip"
+                    android:textColor="@color/bike_text_secondary"
+                    android:textSize="10sp"
+                    android:thumb="@drawable/bike_switch_thumb"
+                    app:switchPadding="6dp"
+                    app:thumbTint="@color/bike_switch_thumb_tint"
+                    app:track="@drawable/bike_switch_track"
+                    app:trackTint="@color/bike_switch_track_tint" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switch_cold_redline"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="12dp"
+                    android:layout_weight="1"
+                    android:text="Dynamic Cold Redline"
                     android:textColor="@color/bike_text_secondary"
                     android:textSize="10sp"
                     android:thumb="@drawable/bike_switch_thumb"
