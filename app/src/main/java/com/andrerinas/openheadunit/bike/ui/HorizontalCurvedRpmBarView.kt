@@ -47,6 +47,10 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
     private var targetRpm: Float = 0f
     private var displayedRpm: Float = 0f
     private var lastFrameMs: Long = 0L
+    private var lastSampleMs: Long = 0L
+    private var lastSampleRpm: Float = 0f
+    private var sampleIntervalMs: Float = 320f
+    private var rpmVelocity: Float = 0f
     private var lastFormattedRpm: Int = -1
     private var formattedRpmText: String = "0"
 
@@ -186,13 +190,34 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
 
     fun setRpm(rpm: Int, animate: Boolean = true) {
         val clamped = rpm.coerceIn(0, topRpm).toFloat()
-        targetRpm = clamped
+        val now = SystemClock.uptimeMillis()
         if (!animate) {
+            targetRpm = clamped
             displayedRpm = clamped
+            lastSampleRpm = clamped
+            lastSampleMs = now
+            rpmVelocity = 0f
             invalidate()
             return
         }
-        if (lastFrameMs == 0L) lastFrameMs = SystemClock.uptimeMillis()
+        // Only update interval/velocity when RPM actually changes (ignore unrelated StateFlow ticks).
+        if (abs(clamped - lastSampleRpm) >= 1f) {
+            if (lastSampleMs > 0L) {
+                val rawDt = (now - lastSampleMs).toFloat()
+                if (rawDt in 60f..1500f) {
+                    val dt = rawDt.coerceIn(90f, 1200f)
+                    sampleIntervalMs = sampleIntervalMs * 0.72f + dt * 0.28f
+                    val rawVel = ((clamped - lastSampleRpm) / (dt / 1000f)).coerceIn(-9000f, 9000f)
+                    rpmVelocity = if (clamped <= 10f) 0f else rpmVelocity * 0.45f + rawVel * 0.55f
+                } else {
+                    rpmVelocity = 0f
+                }
+            }
+            lastSampleRpm = clamped
+            lastSampleMs = now
+        }
+        targetRpm = clamped
+        if (lastFrameMs == 0L) lastFrameMs = now
         ViewCompat.postInvalidateOnAnimation(this)
     }
 
@@ -467,11 +492,25 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
         val dtSec = if (lastFrameMs == 0L) 0.016f else (now - lastFrameMs).coerceIn(1L, 50L) / 1000f
         lastFrameMs = now
 
-        val diff = targetRpm - displayedRpm
-        val stillAnimating = abs(diff) > 4f
+        val intervalSec = (sampleIntervalMs / 1000f).coerceIn(0.10f, 1.20f)
+        val sinceSampleSec = if (lastSampleMs == 0L) 0f else ((now - lastSampleMs).coerceAtLeast(0L) / 1000f)
+        val leadFade = (1f - sinceSampleSec / (intervalSec * 1.4f)).coerceIn(0f, 1f)
+        val goalRpm = if (targetRpm <= 10f) {
+            0f
+        } else {
+            val lead = (rpmVelocity * intervalSec * 0.36f * leadFade).coerceIn(-650f, 650f)
+            (targetRpm + lead).coerceIn(0f, topRpm.toFloat())
+        }
+
+        val diff = goalRpm - displayedRpm
+        val stillAnimating = abs(diff) > 3f || abs(targetRpm - displayedRpm) > 4f
         if (stillAnimating) {
-            val smoothRate = if (targetRpm <= 10f && displayedRpm > 40f) 4.2f else 19f
-            val alpha = (1f - exp((-smoothRate * dtSec).toDouble()).toFloat()).coerceIn(0.05f, 0.92f)
+            val smoothRate = if (targetRpm <= 10f && displayedRpm > 40f) {
+                4.0f
+            } else {
+                (2.8f / intervalSec).coerceIn(3.5f, 12.0f)
+            }
+            val alpha = (1f - exp((-smoothRate * dtSec).toDouble()).toFloat()).coerceIn(0.03f, 0.85f)
             displayedRpm += diff * alpha
         } else {
             displayedRpm = targetRpm
