@@ -89,6 +89,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var projectionController: EmbeddedProjectionController
 
     private var activeTab: Tab = Tab.DASHBOARD
+    private var navigationFitMode: Settings.VideoFitMode = Settings.VideoFitMode.CONTAIN
     private var currentProfile: VehicleProfile = VehicleProfile()
     private var latestTelemetry: BikeTelemetry = BikeTelemetry()
     private var latestAaState: AaHostState = AaHostState()
@@ -441,6 +442,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         chipBackToSplit.setOnClickListener { applyTab(Tab.DASHBOARD) }
         chipAaFitMode.setOnClickListener {
             val newMode = projectionController.toggleFitMode()
+            navigationFitMode = newMode
             updateFitModeChip(newMode)
         }
 
@@ -1030,7 +1032,15 @@ class BikeDashboardActivity : SurfaceActivity() {
         viewTabSettings.visibility = if (tab == Tab.SETTINGS) View.VISIBLE else View.GONE
 
         // Keep the single persistent AA projection host mounted; NEVER use GONE or removeView.
-        projectionController.setVideoContentMarginsEnabled(tab == Tab.NAVIGATION)
+        if (tab == Tab.NAVIGATION) {
+            projectionController.setFitMode(navigationFitMode)
+            projectionController.setVideoContentMarginsEnabled(true)
+            updateFitModeChip(navigationFitMode)
+        } else {
+            // DASHBOARD split view (and hidden tabs) always use CONTAIN + zero margins so nothing clips.
+            projectionController.setVideoContentMarginsEnabled(false)
+            projectionController.setFitMode(Settings.VideoFitMode.CONTAIN)
+        }
         if (tab == Tab.DASHBOARD || tab == Tab.NAVIGATION) {
             aaHostContainer.visibility = View.VISIBLE
             projectionController.setProjectionVisible(true)
