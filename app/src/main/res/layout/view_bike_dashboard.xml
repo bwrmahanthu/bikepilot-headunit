@@ -72,7 +72,7 @@
                         android:includeFontPadding="false"
                         android:text="0"
                         android:textColor="@color/bike_text_primary"
-                        android:textSize="44sp"
+                        android:textSize="54sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -80,11 +80,11 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginLeft="5dp"
-                        android:layout_marginBottom="4dp"
+                        android:layout_marginBottom="6dp"
                         android:includeFontPadding="false"
                         android:text="km/h"
                         android:textColor="@color/bike_text_primary"
-                        android:textSize="14sp"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -105,7 +105,7 @@
             <!-- Gear + Ride Score Card -->
             <LinearLayout
                 android:id="@+id/card_gear"
-                android:layout_width="98dp"
+                android:layout_width="104dp"
                 android:layout_height="match_parent"
                 android:background="@drawable/bike_card_bg"
                 android:gravity="center"
@@ -114,14 +114,14 @@
 
                 <LinearLayout
                     android:layout_width="wrap_content"
-                    android:layout_height="34dp"
+                    android:layout_height="40dp"
                     android:background="@drawable/bike_chip_bg"
                     android:tag="bg_chip"
                     android:gravity="center"
-                    android:minWidth="74dp"
+                    android:minWidth="80dp"
                     android:orientation="horizontal"
-                    android:paddingLeft="8dp"
-                    android:paddingRight="8dp">
+                    android:paddingLeft="9dp"
+                    android:paddingRight="9dp">
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -129,7 +129,7 @@
                         android:includeFontPadding="false"
                         android:text="@string/bike_gear_short"
                         android:textColor="@color/bike_text_muted"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -141,14 +141,14 @@
                         android:includeFontPadding="false"
                         android:text="N"
                         android:textColor="@color/bike_text_primary"
-                        android:textSize="21sp"
+                        android:textSize="28sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="5dp"
+                    android:layout_marginTop="4dp"
                     android:gravity="center"
                     android:orientation="horizontal">
 
@@ -159,7 +159,7 @@
                         android:letterSpacing="0.04"
                         android:text="SCORE"
                         android:textColor="@color/bike_text_muted"
-                        android:textSize="8sp"
+                        android:textSize="9.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -171,7 +171,7 @@
                         android:includeFontPadding="false"
                         android:text="10.0"
                         android:textColor="@color/bike_connected_green"
-                        android:textSize="13sp"
+                        android:textSize="16.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
@@ -180,7 +180,7 @@
         <!-- ROW 3: 4 High-Visibility Stacked Info Cards (ODO | TRIP | BATT | THR) -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="52dp"
             android:layout_marginTop="5dp"
             android:baselineAligned="false"
             android:orientation="horizontal">
@@ -197,8 +197,8 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingLeft="4dp"
-                android:paddingRight="4dp">
+                android:paddingLeft="3dp"
+                android:paddingRight="3dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -208,7 +208,7 @@
                     android:maxLines="1"
                     android:text="@string/bike_odo_short"
                     android:textColor="@color/bike_text_muted"
-                    android:textSize="8sp"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -222,7 +222,7 @@
                     android:maxLines="1"
                     android:text="0 km"
                     android:textColor="@color/bike_text_primary"
-                    android:textSize="13.5sp"
+                    android:textSize="16sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -239,8 +239,8 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingLeft="4dp"
-                android:paddingRight="4dp">
+                android:paddingLeft="3dp"
+                android:paddingRight="3dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -250,7 +250,7 @@
                     android:maxLines="1"
                     android:text="TRIP"
                     android:textColor="@color/bike_text_muted"
-                    android:textSize="8sp"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -264,7 +264,7 @@
                     android:maxLines="1"
                     android:text="0.0 km"
                     android:textColor="@color/bike_text_primary"
-                    android:textSize="13.5sp"
+                    android:textSize="16sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -278,8 +278,8 @@
                 android:background="@drawable/bike_card_bg"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingLeft="4dp"
-                android:paddingRight="4dp">
+                android:paddingLeft="3dp"
+                android:paddingRight="3dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -289,7 +289,7 @@
                     android:maxLines="1"
                     android:text="@string/bike_batt_short"
                     android:textColor="@color/bike_text_muted"
-                    android:textSize="8sp"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -302,7 +302,7 @@
                     android:maxLines="1"
                     android:text="14.1V"
                     android:textColor="@color/bike_text_primary"
-                    android:textSize="14sp"
+                    android:textSize="16.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -316,8 +316,8 @@
                 android:background="@drawable/bike_card_bg"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingLeft="4dp"
-                android:paddingRight="4dp">
+                android:paddingLeft="3dp"
+                android:paddingRight="3dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -327,7 +327,7 @@
                     android:maxLines="1"
                     android:text="THR"
                     android:textColor="@color/bike_text_muted"
-                    android:textSize="8sp"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -340,7 +340,7 @@
                     android:maxLines="1"
                     android:text="0%"
                     android:textColor="@color/bike_text_primary"
-                    android:textSize="14.5sp"
+                    android:textSize="17.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
@@ -348,7 +348,7 @@
         <!-- ROW 4: High-Visibility Bottom Strip (TEMP | AVG FUEL & RANGE) -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="52dp"
             android:layout_marginTop="5dp"
             android:baselineAligned="false"
             android:orientation="horizontal">
@@ -363,8 +363,8 @@
                 android:background="@drawable/bike_card_bg"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingLeft="6dp"
-                android:paddingRight="6dp">
+                android:paddingLeft="4dp"
+                android:paddingRight="4dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -374,7 +374,7 @@
                     android:maxLines="1"
                     android:text="@string/bike_temp_short"
                     android:textColor="@color/bike_text_muted"
-                    android:textSize="8sp"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -387,7 +387,7 @@
                     android:maxLines="1"
                     android:text="90°C"
                     android:textColor="@color/bike_text_primary"
-                    android:textSize="15sp"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -401,8 +401,8 @@
                 android:baselineAligned="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp">
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp">
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -419,7 +419,7 @@
                         android:maxLines="1"
                         android:text="@string/bike_fuel_short"
                         android:textColor="@color/bike_text_muted"
-                        android:textSize="8sp"
+                        android:textSize="10sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -432,13 +432,13 @@
                         android:maxLines="1"
                         android:text="21.1 km/L"
                         android:textColor="@color/bike_text_primary"
-                        android:textSize="14.5sp"
+                        android:textSize="17.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
                 <View
                     android:layout_width="1dp"
-                    android:layout_height="24dp"
+                    android:layout_height="28dp"
                     android:layout_marginLeft="4dp"
                     android:layout_marginRight="4dp"
                     android:background="@color/bike_divider" />
@@ -458,7 +458,7 @@
                         android:maxLines="1"
                         android:text="@string/bike_range_short"
                         android:textColor="@color/bike_text_muted"
-                        android:textSize="8sp"
+                        android:textSize="10sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -471,7 +471,7 @@
                         android:maxLines="1"
                         android:text="310 km"
                         android:textColor="@color/bike_text_primary"
-                        android:textSize="14.5sp"
+                        android:textSize="17.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>

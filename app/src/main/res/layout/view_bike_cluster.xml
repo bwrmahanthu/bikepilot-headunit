@@ -48,7 +48,7 @@
                     android:shadowRadius="18"
                     android:text="0"
                     android:textColor="#F1F5F9"
-                    android:textSize="94sp"
+                    android:textSize="112sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -57,10 +57,10 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="bottom"
                     android:layout_marginLeft="8dp"
-                    android:layout_marginBottom="18dp"
+                    android:layout_marginBottom="20dp"
                     android:text="km/h"
                     android:textColor="#7C8692"
-                    android:textSize="14sp"
+                    android:textSize="17sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -77,19 +77,19 @@
                     android:letterSpacing="0.08"
                     android:text="@string/bike_gear_short"
                     android:textColor="#6E7781"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tv_cluster_gear"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="8dp"
+                    android:layout_marginLeft="10dp"
                     android:fontFeatureSettings="tnum"
                     android:includeFontPadding="false"
                     android:text="N"
                     android:textColor="#F1F5F9"
-                    android:textSize="26sp"
+                    android:textSize="36sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
@@ -98,7 +98,7 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1.05"
+            android:layout_weight="1.08"
             android:orientation="vertical">
 
             <!-- Row 1: ODOMETER | TRIP 1 -->
@@ -118,7 +118,7 @@
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingTop="4dp"
-                    android:paddingBottom="6dp">
+                    android:paddingBottom="8dp">
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -126,7 +126,7 @@
                         android:letterSpacing="0.06"
                         android:text="@string/bike_cluster_odometer"
                         android:textColor="#6E7781"
-                        android:textSize="9.5sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -137,7 +137,7 @@
                         android:fontFeatureSettings="tnum"
                         android:text="0 km"
                         android:textColor="#D1D5DB"
-                        android:textSize="18sp"
+                        android:textSize="26sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -151,7 +151,7 @@
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingTop="4dp"
-                    android:paddingBottom="6dp">
+                    android:paddingBottom="8dp">
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -159,7 +159,7 @@
                         android:letterSpacing="0.06"
                         android:text="@string/bike_cluster_trip1"
                         android:textColor="#6E7781"
-                        android:textSize="9.5sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -170,7 +170,7 @@
                         android:fontFeatureSettings="tnum"
                         android:text="0.0 km"
                         android:textColor="#D1D5DB"
-                        android:textSize="18sp"
+                        android:textSize="26sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
@@ -179,7 +179,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:baselineAligned="false"
                 android:orientation="horizontal">
 
@@ -191,7 +191,7 @@
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingTop="4dp"
-                    android:paddingBottom="6dp">
+                    android:paddingBottom="8dp">
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -199,7 +199,7 @@
                         android:letterSpacing="0.06"
                         android:text="THROTTLE"
                         android:textColor="#6E7781"
-                        android:textSize="9.5sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -210,7 +210,7 @@
                         android:fontFeatureSettings="tnum"
                         android:text="0%"
                         android:textColor="#D1D5DB"
-                        android:textSize="18sp"
+                        android:textSize="26sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -221,7 +221,7 @@
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingTop="4dp"
-                    android:paddingBottom="6dp">
+                    android:paddingBottom="8dp">
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -229,7 +229,7 @@
                         android:letterSpacing="0.06"
                         android:text="@string/bike_cluster_battery"
                         android:textColor="#6E7781"
-                        android:textSize="9.5sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -240,7 +240,7 @@
                         android:fontFeatureSettings="tnum"
                         android:text="0.0 V"
                         android:textColor="#E53935"
-                        android:textSize="18sp"
+                        android:textSize="26sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
@@ -249,7 +249,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:baselineAligned="false"
                 android:orientation="horizontal">
 
@@ -268,7 +268,7 @@
                         android:letterSpacing="0.06"
                         android:text="@string/bike_cluster_engine_temp"
                         android:textColor="#6E7781"
-                        android:textSize="9.5sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -279,7 +279,7 @@
                         android:fontFeatureSettings="tnum"
                         android:text="0°C"
                         android:textColor="#22C55E"
-                        android:textSize="18sp"
+                        android:textSize="26sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -298,7 +298,7 @@
                         android:letterSpacing="0.06"
                         android:text="@string/bike_cluster_avg_fuel"
                         android:textColor="#6E7781"
-                        android:textSize="9.5sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -309,7 +309,7 @@
                         android:fontFeatureSettings="tnum"
                         android:text="0.0 km/L"
                         android:textColor="#D1D5DB"
-                        android:textSize="18sp"
+                        android:textSize="26sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
