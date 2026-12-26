@@ -186,14 +186,20 @@ class BikeTelemetryRepository(
             protocol = settings.obdProtocol,
             onState = { state, msg ->
                 val label = if (state == ObdConnectionState.CONNECTED && name.isNotBlank()) {
-                    "Connected: $name"
+                    if (msg.startsWith("Ignition off")) msg else "Connected: $name"
                 } else {
                     msg
                 }
-                _telemetry.value = _telemetry.value.copy(
-                    connectionState = state,
-                    connectionMessage = label
-                )
+                if (state == ObdConnectionState.DISCONNECTED || state == ObdConnectionState.ERROR ||
+                    msg.startsWith("Ignition off")
+                ) {
+                    zeroLiveReadings(state, label)
+                } else {
+                    _telemetry.value = _telemetry.value.copy(
+                        connectionState = state,
+                        connectionMessage = label
+                    )
+                }
             },
             onSample = { sample ->
                 applyObdSample(sample, _profile.value, nowMs())
@@ -209,15 +215,51 @@ class BikeTelemetryRepository(
         synchronized(stateLock) {
             persistDistancesLocked(nowMs(), force = true)
         }
-        _telemetry.value = _telemetry.value.copy(
-            rpm = 0,
-            speedKmh = 0f,
-            gearNumber = 0,
-            gearLabel = BikeCalculations.gearLabel(0, _profile.value),
-            throttlePct = 0f,
-            connectionState = ObdConnectionState.DISCONNECTED,
-            connectionMessage = "Disconnected"
-        )
+        zeroLiveReadings(ObdConnectionState.DISCONNECTED, "Disconnected")
+    }
+
+    /** Zeroes all live engine/sensor readings (preserving trip, odo, peaks, and saved settings). */
+    private fun zeroLiveReadings(state: ObdConnectionState, message: String) {
+        val snapshot = synchronized(stateLock) {
+            lastGear = 0
+            prevScoreSpeedKmh = 0f
+            val cur = _telemetry.value
+            pushHistoryIfDueLocked(nowMs(), 0f, 0f, 0f, 0f)
+            cur.copy(
+                rpm = 0,
+                speedKmh = 0f,
+                gearNumber = 0,
+                gearLabel = BikeCalculations.gearLabel(0, _profile.value),
+                coolantTempC = 0,
+                instantFuelKmL = 0f,
+                throttlePct = 0f,
+                rawThrottlePct = 0f,
+                batteryVoltageV = 0f,
+                engineLoadPct = 0f,
+                intakeTempC = 0,
+                mafGps = 0f,
+                connectionState = state,
+                connectionMessage = message,
+                advanced = cur.advanced.copy(
+                    timingAdvanceDeg = null,
+                    stftPct = null,
+                    ltftPct = null,
+                    runTimeSec = null,
+                    commandedLambda = null,
+                    widebandO2Lambda = null,
+                    widebandO2VoltageV = null,
+                    absLoadPct = null,
+                    relThrottlePct = null,
+                    injectionTimingDeg = null,
+                    evapPurgePct = null,
+                    narrowbandO2VoltageV = null,
+                    narrowbandO2TrimPct = null,
+                    cmdThrottlePct = null,
+                    mapKpa = null
+                )
+            )
+        }
+        _telemetry.value = snapshot
     }
 
     /** Reads stored and pending DTCs (returns simulated faults when in Demo Mode). */
@@ -458,7 +500,11 @@ class BikeTelemetryRepository(
             val cur = _telemetry.value
             val rpm = sample.rpm ?: cur.rpm
             val rawSpeedKmh = sample.speedKmh?.toFloat()
-            val speedKmh = if (rawSpeedKmh != null) profile.calibrateSpeedKmh(rawSpeedKmh) else cur.speedKmh
+            val speedKmh = when {
+                rawSpeedKmh == null -> cur.speedKmh
+                rawSpeedKmh <= 0f -> 0f
+                else -> profile.calibrateSpeedKmh(rawSpeedKmh)
+            }
             val coolant = sample.coolantTempC ?: cur.coolantTempC
             val rawThrottle = sample.throttlePct ?: cur.rawThrottlePct
             val throttle = profile.calibrateThrottlePct(rawThrottle)

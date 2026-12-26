@@ -416,6 +416,8 @@ class Elm327BluetoothSource(private val context: Context) {
         var staticLoaded = false
         var cycle = 0
         var consecutiveErrors = 0
+        var consecutiveNoData = 0
+        var zeroedForKeyOff = false
 
         while (currentCoroutineContext().isActive && isConnected) {
             try {
@@ -449,6 +451,8 @@ class Elm327BluetoothSource(private val context: Context) {
                 // Emit RPM/Speed/Throttle IMMEDIATELY before touching any secondary PID.
                 if (rawList.isNotEmpty()) {
                     consecutiveErrors = 0
+                    consecutiveNoData = 0
+                    zeroedForKeyOff = false
                     onSample(
                         ObdRawSample(
                             rpm = rpm,
@@ -460,6 +464,32 @@ class Elm327BluetoothSource(private val context: Context) {
                         )
                     )
                     rawList.clear()
+                } else {
+                    // Bike ignition turned off while ELM327 BT stays powered (NO DATA / empty / UNABLE TO CONNECT).
+                    consecutiveNoData++
+                    if (consecutiveNoData >= 3) {
+                        if (!zeroedForKeyOff) {
+                            zeroedForKeyOff = true
+                            onSample(
+                                ObdRawSample(
+                                    rpm = 0,
+                                    speedKmh = 0,
+                                    coolantTempC = 0,
+                                    throttlePct = 0f,
+                                    engineLoadPct = 0f,
+                                    intakeTempC = 0,
+                                    mafGps = 0f,
+                                    batteryVoltageV = 0f,
+                                    supportedPids = supportedPids,
+                                    rawPids = emptyList()
+                                )
+                            )
+                        }
+                        onState(ObdConnectionState.CONNECTED, "Ignition off — waiting for ECU")
+                        cycle++
+                        delay(300L)
+                        continue
+                    }
                 }
 
                 // Load static/history PIDs once after initial fast RPM frames are already streaming.
@@ -777,7 +807,7 @@ class Elm327BluetoothSource(private val context: Context) {
         private const val CONNECT_TIMEOUT_MS = 10_000L
         private const val COMMAND_TIMEOUT_MS = 1_200L
         private const val POLL_INTERVAL_MS = 0L
-        private const val MAX_CONSECUTIVE_ERRORS = 5
+        private const val MAX_CONSECUTIVE_ERRORS = 3
 
         /** Returns true if the app holds permission to inspect/connect paired Bluetooth Classic devices. */
         fun hasBluetoothConnectPermission(context: Context): Boolean {
