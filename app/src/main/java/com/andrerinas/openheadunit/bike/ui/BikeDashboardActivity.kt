@@ -286,6 +286,8 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var tvTpsCalPreview: TextView
     private lateinit var switchDataLogging: SwitchCompat
     private lateinit var tvExportStatus: TextView
+    private lateinit var gearLearnButtonsRow: LinearLayout
+    private lateinit var tvGearCalPreview: TextView
 
     private var suppressSwitchCallbacks: Boolean = false
     private var protocolSpinnerInitialized: Boolean = false
@@ -481,6 +483,8 @@ class BikeDashboardActivity : SurfaceActivity() {
         chartTemp.setLightMode(light)
         chartThrottle.setLightMode(light)
         updateAdvPidPickerChipStyles()
+        rebuildGearLearnButtons(currentProfile)
+        updateGearCalPreview()
 
         // Force live dynamic colors to refresh cleanly in the new theme.
         lastTempColor = 0
@@ -670,6 +674,8 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvTpsCalPreview = findViewById(R.id.tv_tps_cal_preview)
         switchDataLogging = findViewById(R.id.switch_data_logging)
         tvExportStatus = findViewById(R.id.tv_export_status)
+        gearLearnButtonsRow = findViewById(R.id.gear_learn_buttons_row)
+        tvGearCalPreview = findViewById(R.id.tv_gear_cal_preview)
     }
 
     private fun setupDisplayCutoutInsets() {
@@ -1121,6 +1127,74 @@ class BikeDashboardActivity : SurfaceActivity() {
 
         setupAdvancedPidSelector()
         setupThrottleCalibrationAndExport()
+        setupGearRatioCalibration()
+    }
+
+    private fun setupGearRatioCalibration() {
+        findViewById<View>(R.id.btn_gear_cal_reset).setOnClickListener {
+            telemetryRepo.resetGearRatiosToDefault()
+            updateGearCalPreview()
+            Toast.makeText(this, "Gear ratios reset to Scram 411 factory defaults", Toast.LENGTH_SHORT).show()
+        }
+        rebuildGearLearnButtons(currentProfile)
+        updateGearCalPreview()
+    }
+
+    private fun rebuildGearLearnButtons(profile: VehicleProfile) {
+        gearLearnButtonsRow.removeAllViews()
+        val count = profile.totalGears.coerceIn(1, 8)
+        val d = resources.displayMetrics.density
+        val margin = (2.5f * d).toInt()
+        for (g in 1..count) {
+            val btn = TextView(this).apply {
+                text = "Learn G$g"
+                textSize = 9.2f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                maxLines = 1
+                isClickable = true
+                isFocusable = true
+                tag = "bg_btn_secondary"
+                background = themeHelper.btnSecondaryBg(isLightMode).let {
+                    it.constantState?.newDrawable()?.mutate() ?: it
+                }
+                setTextColor(themeHelper.textPrimary(isLightMode))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    setMargins(margin, 0, margin, 0)
+                }
+                setOnClickListener {
+                    val learned = telemetryRepo.learnGearRatio(g)
+                    if (learned == null) {
+                        Toast.makeText(
+                            this@BikeDashboardActivity,
+                            "Ride steadily above 8 km/h in G$g to learn ratio",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        updateGearCalPreview()
+                        Toast.makeText(
+                            this@BikeDashboardActivity,
+                            String.format(Locale.US, "Saved G%d ratio: %.1f RPM/km/h", g, learned),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+            gearLearnButtonsRow.addView(btn)
+        }
+    }
+
+    private fun updateGearCalPreview() {
+        val ratios = BikeCalculations.resolveGearRatios(currentProfile)
+        val listStr = ratios.mapIndexed { idx, r ->
+            String.format(Locale.US, "G%d %.1f", idx + 1, r)
+        }.joinToString(" · ")
+        val liveRatio = if (latestTelemetry.rawSpeedKmh >= 4f && latestTelemetry.rpm >= 800) {
+            String.format(Locale.US, "  |  live: %.1f", latestTelemetry.rpm / latestTelemetry.rawSpeedKmh)
+        } else {
+            ""
+        }
+        tvGearCalPreview.text = listStr + liveRatio
     }
 
     private fun setupThrottleCalibrationAndExport() {
@@ -1228,6 +1302,8 @@ class BikeDashboardActivity : SurfaceActivity() {
     private fun persistAndRefreshAdvPids() {
         settings.bikeAdvancedClusterPidsCsv = AdvancedPidItem.encodeEnabled(enabledAdvPids)
         updateAdvPidPickerChipStyles()
+        rebuildGearLearnButtons(currentProfile)
+        updateGearCalPreview()
         rebuildAdvClusterGrid()
         renderAdvancedCluster(latestTelemetry, currentProfile)
     }
@@ -1291,6 +1367,8 @@ class BikeDashboardActivity : SurfaceActivity() {
             }
         }
         updateAdvPidPickerChipStyles()
+        rebuildGearLearnButtons(currentProfile)
+        updateGearCalPreview()
     }
 
     private fun updateAdvPidPickerChipStyles() {
@@ -1745,6 +1823,8 @@ class BikeDashboardActivity : SurfaceActivity() {
                         currentProfile = profile
                         applyProfileToDashboard(profile)
                         configureTelemetryCharts(profile)
+                        rebuildGearLearnButtons(profile)
+                        updateGearCalPreview()
                         renderTelemetry(latestTelemetry, profile)
                     }
                 }
@@ -1832,6 +1912,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         if (activeTab == Tab.SETTINGS) {
             tvExportStatus.text = "${telemetryRepo.dataLogger.count} rows logged"
             updateTpsCalPreview()
+            updateGearCalPreview()
         }
 
         // Sync switches without triggering listeners

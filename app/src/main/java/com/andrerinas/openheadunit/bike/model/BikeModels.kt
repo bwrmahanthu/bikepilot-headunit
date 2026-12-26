@@ -314,6 +314,7 @@ data class AdvancedTelemetry(
 data class BikeTelemetry(
     val rpm: Int = 0,
     val speedKmh: Float = 0f,
+    val rawSpeedKmh: Float = 0f,
     val gearNumber: Int = 0,
     val gearLabel: String = "N",
     val coolantTempC: Int = 0,

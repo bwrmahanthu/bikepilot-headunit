@@ -1248,7 +1248,7 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <TextView
+                    <TextView
                     android:id="@+id/tv_export_status"
                     android:layout_width="match_parent"
                     android:layout_height="24dp"
@@ -1262,6 +1262,91 @@
                     android:textSize="9sp"
                     android:textStyle="bold" />
             </LinearLayout>
+        </LinearLayout>
+
+        <!-- Full-width Gear Ratio Calibration Card (Factory Scram 411 + One-Tap Learn G1..G5) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bike_card_bg"
+            android:orientation="vertical"
+            android:padding="10dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_speed"
+                    app:tint="@color/bike_text_primary" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="6dp"
+                    android:layout_weight="1"
+                    android:text="GEAR RATIO CALIBRATION (SCRAM 411)"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btn_gear_cal_reset"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:background="@drawable/bike_btn_secondary"
+                    android:tag="bg_btn_secondary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingLeft="9dp"
+                    android:paddingRight="9dp"
+                    android:text="Reset Factory"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="9sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
+                android:background="@color/bike_divider" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Ride steadily in each gear (&gt; 8 km/h) and tap to learn exact RPM/km/h ratio — auto-adjusts for tyre wear or sprocket changes."
+                android:textColor="@color/bike_text_muted"
+                android:textSize="8.5sp" />
+
+            <LinearLayout
+                android:id="@+id/gear_learn_buttons_row"
+                android:layout_width="match_parent"
+                android:layout_height="30dp"
+                android:layout_marginTop="7dp"
+                android:orientation="horizontal" />
+
+            <TextView
+                android:id="@+id/tv_gear_cal_preview"
+                android:layout_width="match_parent"
+                android:layout_height="24dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bike_pill_bg"
+                android:fontFeatureSettings="tnum"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="G1 142.0 · G2 89.3 · G3 69.5 · G4 57.1 · G5 48.7"
+                android:textColor="@color/bike_text_secondary"
+                android:textSize="9sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

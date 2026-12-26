@@ -76,6 +76,10 @@ class BikeTelemetryRepository(
     private var demoJob: Job? = null
     private var running = false
     private var lastGear = 0
+    private var lastGearCandidate = 0
+    private var lastGearCandidateCount = 0
+    private var lastGearRpm = 0
+    private var latestRawSpeedKmh = 0f
     private var sessionStartMs = 0L
     private var lastSampleMs = 0L
     private var lastHistoryPushMs = 0L
@@ -222,12 +226,17 @@ class BikeTelemetryRepository(
     private fun zeroLiveReadings(state: ObdConnectionState, message: String) {
         val snapshot = synchronized(stateLock) {
             lastGear = 0
+            lastGearCandidate = 0
+            lastGearCandidateCount = 0
+            lastGearRpm = 0
+            latestRawSpeedKmh = 0f
             prevScoreSpeedKmh = 0f
             val cur = _telemetry.value
             pushHistoryIfDueLocked(nowMs(), 0f, 0f, 0f, 0f)
             cur.copy(
                 rpm = 0,
                 speedKmh = 0f,
+                rawSpeedKmh = 0f,
                 gearNumber = 0,
                 gearLabel = BikeCalculations.gearLabel(0, _profile.value),
                 coolantTempC = 0,
@@ -411,6 +420,30 @@ class BikeTelemetryRepository(
         updateProfile(VehicleProfile())
     }
 
+    /**
+     * Records the current live `RPM / rawSpeed` ratio for [gear] (1-based) and saves it to profile.
+     * Returns the saved ratio, or `null` if the bike isn't moving steadily (`rawSpeed < 8` or `rpm < 1200`).
+     */
+    fun learnGearRatio(gear: Int): Float? {
+        val (rpm, rawSpeed) = synchronized(stateLock) {
+            _telemetry.value.rpm to latestRawSpeedKmh
+        }
+        val profile = _profile.value
+        if (gear !in 1..profile.totalGears || rawSpeed < 8f || rpm < 1200) return null
+        val ratio = (rpm.toFloat() / rawSpeed).coerceIn(20f, 260f)
+        val ratios = BikeCalculations.resolveGearRatios(profile).toMutableList()
+        if (gear - 1 !in ratios.indices) return null
+        ratios[gear - 1] = ratio
+        val csv = ratios.joinToString(",") { String.format(java.util.Locale.US, "%.1f", it) }
+        updateProfile(profile.copy(gearRatiosCsv = csv))
+        return ratio
+    }
+
+    /** Clears custom gear ratios so factory defaults (Scram 411 for 5-speed) apply again. */
+    fun resetGearRatiosToDefault() {
+        updateProfile(_profile.value.copy(gearRatiosCsv = ""))
+    }
+
     /** Updates the persisted ELM327 AT protocol code (e.g. "0" = Auto, "6" = CAN 11/500). */
     fun setObdProtocol(proto: String) {
         settings.obdProtocol = proto.trim().ifEmpty { "0" }
@@ -500,6 +533,12 @@ class BikeTelemetryRepository(
             val cur = _telemetry.value
             val rpm = sample.rpm ?: cur.rpm
             val rawSpeedKmh = sample.speedKmh?.toFloat()
+            val wheelRawSpeed = if (rawSpeedKmh != null) {
+                latestRawSpeedKmh = rawSpeedKmh.coerceAtLeast(0f)
+                latestRawSpeedKmh
+            } else {
+                latestRawSpeedKmh
+            }
             val speedKmh = when {
                 rawSpeedKmh == null -> cur.speedKmh
                 rawSpeedKmh <= 0f -> 0f
@@ -574,7 +613,37 @@ class BikeTelemetryRepository(
             if (speedInt > maxSpeedKmh) maxSpeedKmh = speedInt
             if (coolant > peakTempC) peakTempC = coolant
 
-            val gear = BikeCalculations.estimateGear(rpm, speedKmh, profile, lastGear)
+            // Match gear against RAW OBD-II wheel speed with shift-skew guard + 2-sample debounce.
+            val rapidRpmDelta = lastGearRpm > 0 && kotlin.math.abs(rpm - lastGearRpm) > 350
+            lastGearRpm = rpm
+            val gear = when {
+                wheelRawSpeed < 4.0f || rpm < 800 -> {
+                    lastGearCandidate = 0
+                    lastGearCandidateCount = 0
+                    0
+                }
+                rapidRpmDelta && lastGear in 1..profile.totalGears -> lastGear
+                else -> {
+                    val est = BikeCalculations.estimateGear(rpm, wheelRawSpeed, profile, lastGear)
+                    if (lastGear == 0 || est == lastGear) {
+                        lastGearCandidate = est
+                        lastGearCandidateCount = 0
+                        est
+                    } else if (est == lastGearCandidate) {
+                        lastGearCandidateCount++
+                        if (lastGearCandidateCount >= 2) {
+                            lastGearCandidateCount = 0
+                            est
+                        } else {
+                            lastGear
+                        }
+                    } else {
+                        lastGearCandidate = est
+                        lastGearCandidateCount = 1
+                        lastGear
+                    }
+                }
+            }
             lastGear = gear
 
             if (instFuel > 1f) {
@@ -593,6 +662,7 @@ class BikeTelemetryRepository(
             cur.copy(
                 rpm = rpm,
                 speedKmh = speedKmh,
+                rawSpeedKmh = wheelRawSpeed,
                 gearNumber = gear,
                 gearLabel = BikeCalculations.gearLabel(gear, profile),
                 coolantTempC = coolant,

@@ -2,6 +2,7 @@ package com.andrerinas.openheadunit.bike.model
 
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.roundToInt
 
 /**
@@ -14,23 +15,29 @@ object BikeCalculations {
     private const val KML_TO_US_MPG = 2.3521458f
     private const val STOICH_AIR_FUEL_GASOLINE = 14.7f
     private const val GASOLINE_GRAMS_PER_LITER = 745f
-    private const val GEAR_HYSTERESIS_FACTOR = 0.10f
+    private const val GEAR_HYSTERESIS_FACTOR = 0.06f
+    private const val GEAR_MAX_LOG_ERROR = 0.145f // ~±15.6% max deviation around nearest ratio
+    private const val GEAR_HOLD_MAX_LOG_ERROR = 0.20f
+
+    // Royal Enfield Scram 411 factory RPM/(km/h) ratios:
+    // Primary 2.312 * Final (38/15 = 2.533) * [2.916, 1.833, 1.428, 1.173, 1.000] / loaded 120/90-17 (2.005 m).
+    val SCRAM_411_FIVE_SPEED_RATIOS = listOf(142.0f, 89.3f, 69.5f, 57.1f, 48.7f)
 
     // Typical 6-speed motorcycle RPM per km/h ratios (e.g. 300-650cc class).
     private val SIX_SPEED_RATIOS = listOf(180f, 125f, 95f, 76f, 64f, 55f)
 
     /**
      * Generates realistic descending RPM/(km/h) ratios for a gearbox of [totalGears] speeds.
-     * For 6 gears, returns standard motorcycle ratios `[180, 125, 95, 76, 64, 55]`.
+     * For 5 gears, returns exact Royal Enfield Scram 411 ratios `[142.0, 89.3, 69.5, 57.1, 48.7]`.
      */
     fun defaultGearRatios(totalGears: Int): List<Float> {
         val count = totalGears.coerceIn(1, 8)
+        if (count == 5) return SCRAM_411_FIVE_SPEED_RATIOS
         if (count == 6) return SIX_SPEED_RATIOS
         if (count == 1) return listOf(80f)
         val first = 180f
         val last = when {
             count <= 4 -> 66f
-            count == 5 -> 60f
             else -> 50f
         }
         val step = Math.pow((last / first).toDouble(), 1.0 / (count - 1)).toFloat()
@@ -53,8 +60,8 @@ object BikeCalculations {
     }
 
     /**
-     * Estimates current gear (`0` = Neutral, `1..totalGears`) from RPM and speed using
-     * hysteresis around [previousGear] to prevent rapid flicker during coasting or shifts.
+     * Estimates current gear (`0` = Neutral, `1..totalGears`) from RPM and RAW wheel speed using
+     * symmetric logarithmic ratio matching and clutch/coasting protection.
      */
     fun estimateGear(
         rpm: Int,
@@ -62,32 +69,36 @@ object BikeCalculations {
         profile: VehicleProfile,
         previousGear: Int = 0
     ): Int {
-        if (speedKmh < 3.5f || rpm < 700) return 0
+        if (speedKmh < 4.0f || rpm < 800) return 0
 
         val ratios = resolveGearRatios(profile)
         val observed = rpm.toFloat() / speedKmh
         val maxGear = ratios.size
 
-        // Clutch-in / coasting protection: ratio way below top gear or way above 1st gear.
-        if (observed < ratios.last() * 0.55f || observed > ratios.first() * 1.45f) {
-            return if (previousGear in 1..maxGear && speedKmh >= 5f) previousGear else 0
+        // Clutch-in / coasting protection: ratio far outside 1st..top band holds previous gear when rolling.
+        if (observed < ratios.last() * 0.78f || observed > ratios.first() * 1.25f) {
+            return if (previousGear in 1..maxGear && speedKmh >= 6f) previousGear else 0
         }
 
         var bestGear = 1
-        var bestError = Float.MAX_VALUE
+        var bestLogErr = Float.MAX_VALUE
         for (i in ratios.indices) {
-            val err = abs(observed - ratios[i]) / ratios[i]
-            if (err < bestError) {
-                bestError = err
+            val err = abs(ln((observed / ratios[i]).toDouble())).toFloat()
+            if (err < bestLogErr) {
+                bestLogErr = err
                 bestGear = i + 1
             }
         }
 
-        // Apply hysteresis: stay in previousGear unless bestGear is meaningfully closer.
+        // Reject ambiguous between-gear / slipping clutch readings when rolling.
+        if (bestLogErr > GEAR_MAX_LOG_ERROR) {
+            return if (previousGear in 1..maxGear && speedKmh >= 6f) previousGear else 0
+        }
+
+        // Apply symmetric hysteresis around previousGear to eliminate flicker.
         if (previousGear in 1..maxGear && bestGear != previousGear) {
-            val prevRatio = ratios[previousGear - 1]
-            val prevError = abs(observed - prevRatio) / prevRatio
-            if (prevError <= bestError + GEAR_HYSTERESIS_FACTOR && prevError <= 0.25f) {
+            val prevLogErr = abs(ln((observed / ratios[previousGear - 1]).toDouble())).toFloat()
+            if (prevLogErr <= bestLogErr + GEAR_HYSTERESIS_FACTOR && prevLogErr <= GEAR_HOLD_MAX_LOG_ERROR) {
                 return previousGear
             }
         }
