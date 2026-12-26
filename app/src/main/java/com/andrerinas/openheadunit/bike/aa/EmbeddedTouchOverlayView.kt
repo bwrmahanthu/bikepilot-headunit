@@ -33,6 +33,10 @@ class EmbeddedTouchOverlayView @JvmOverloads constructor(
     @Volatile var negotiatedHeight: Int = 720
     @Volatile var marginWidth: Float = 0f
     @Volatile var marginHeight: Float = 0f
+    @Volatile var insetLeft: Int = 0
+    @Volatile var insetTop: Int = 0
+    @Volatile var insetRight: Int = 0
+    @Volatile var insetBottom: Int = 0
     @Volatile var fitMode: Settings.VideoFitMode = Settings.VideoFitMode.CONTAIN
     @Volatile var hudMirroring: Boolean = false
 
@@ -70,6 +74,8 @@ class EmbeddedTouchOverlayView @JvmOverloads constructor(
         val pointerCount = event.pointerCount
         if (pointerCount <= 0) return false
 
+        val activeW = (videoW - insetLeft - insetRight).coerceAtLeast(1)
+        val activeH = (videoH - insetTop - insetBottom).coerceAtLeast(1)
         val pointerData = ArrayList<Triple<Int, Int, Int>>(pointerCount)
         for (i in 0 until pointerCount) {
             val mapped = TouchCoordinateMapper.map(
@@ -84,7 +90,11 @@ class EmbeddedTouchOverlayView @JvmOverloads constructor(
                 fitMode = fitMode,
                 hudMirroring = hudMirroring
             )
-            pointerData.add(Triple(event.getPointerId(i), mapped.x, mapped.y))
+            // Shift from full video-buffer coordinates into Android Auto's inset-trimmed UI space
+            // so taps stay pixel-accurate when UpdateUiConfigRequest margins are active in Fill mode.
+            val aaX = (mapped.x - insetLeft).coerceIn(0, activeW)
+            val aaY = (mapped.y - insetTop).coerceIn(0, activeH)
+            pointerData.add(Triple(event.getPointerId(i), aaX, aaY))
         }
 
         val actionIndex = if (event.actionMasked == MotionEvent.ACTION_CANCEL) {

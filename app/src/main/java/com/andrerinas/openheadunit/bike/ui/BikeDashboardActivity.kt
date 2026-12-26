@@ -1053,21 +1053,23 @@ class BikeDashboardActivity : SurfaceActivity() {
         viewTabSettings.visibility = if (tab == Tab.SETTINGS) View.VISIBLE else View.GONE
 
         // Keep the single persistent AA projection host mounted; NEVER use GONE or removeView.
-        if (tab == Tab.NAVIGATION) {
-            projectionController.setFitMode(navigationFitMode)
-            projectionController.setVideoContentMarginsEnabled(true)
-            updateFitModeChip(navigationFitMode)
-        } else {
-            // DASHBOARD split view (and hidden tabs) always use CONTAIN + zero margins so nothing clips.
-            projectionController.setVideoContentMarginsEnabled(false)
-            projectionController.setFitMode(Settings.VideoFitMode.CONTAIN)
-        }
         if (tab == Tab.DASHBOARD || tab == Tab.NAVIGATION) {
             aaHostContainer.visibility = View.VISIBLE
-            projectionController.setProjectionVisible(true)
             updateAaContainerLayout(tab)
+            if (tab == Tab.NAVIGATION) {
+                projectionController.setFitMode(navigationFitMode)
+                projectionController.setVideoContentMarginsEnabled(true)
+                updateFitModeChip(navigationFitMode)
+            } else {
+                // DASHBOARD split view always uses CONTAIN + zero margins so nothing clips.
+                projectionController.setVideoContentMarginsEnabled(false)
+                projectionController.setFitMode(Settings.VideoFitMode.CONTAIN)
+            }
+            projectionController.setProjectionVisible(true)
             aaHostContainer.bringToFront()
         } else {
+            projectionController.setVideoContentMarginsEnabled(false)
+            projectionController.setFitMode(Settings.VideoFitMode.CONTAIN)
             aaHostContainer.visibility = View.INVISIBLE
             projectionController.setProjectionVisible(false)
         }

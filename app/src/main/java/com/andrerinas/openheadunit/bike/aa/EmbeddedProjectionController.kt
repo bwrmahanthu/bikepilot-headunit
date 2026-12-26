@@ -484,9 +484,11 @@ class EmbeddedProjectionController(
         val comm = safeCommManager() ?: return
         if (comm.connectionState.value !is CommManager.ConnectionState.TransportStarted) {
             lastSentMargins = null
+            applyOverlayInsets(0, 0, 0, 0)
             return
         }
         val target = computeCoverCropMargins(vw, vh, cw, ch)
+        applyOverlayInsets(target.left, target.top, target.right, target.bottom)
         if (target == lastSentMargins) return
         lastSentMargins = target
         try {
@@ -494,6 +496,13 @@ class EmbeddedProjectionController(
         } catch (e: Exception) {
             AppLog.w("EmbeddedProjectionController: failed to send UpdateUiConfigRequest: ${e.message}")
         }
+    }
+
+    private fun applyOverlayInsets(left: Int, top: Int, right: Int, bottom: Int) {
+        touchOverlayView.insetLeft = left
+        touchOverlayView.insetTop = top
+        touchOverlayView.insetRight = right
+        touchOverlayView.insetBottom = bottom
     }
 
     private fun dispatchServiceAction(action: String, extras: (Intent.() -> Unit)? = null) {

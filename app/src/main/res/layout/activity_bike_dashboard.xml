@@ -513,11 +513,11 @@
         android:layout_height="1dp"
         android:background="@color/bike_divider" />
 
-    <!-- Bottom Navigation Bar (46dp, 7 evenly spaced tabs) -->
+    <!-- Bottom Navigation Bar (34dp compact icon-only, 7 evenly spaced tabs) -->
     <LinearLayout
         android:id="@+id/bike_bottom_nav"
         android:layout_width="match_parent"
-        android:layout_height="46dp"
+        android:layout_height="34dp"
         android:background="@color/bike_nav_bg"
         android:orientation="horizontal">
 
@@ -548,8 +548,8 @@
 
                 <ImageView
                     android:id="@+id/tab_icon_dashboard"
-                    android:layout_width="15.5dp"
-                    android:layout_height="15.5dp"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/bike_ic_dashboard"
                     app:tint="@color/bike_accent_cyan" />
@@ -563,7 +563,8 @@
                     android:text="@string/bike_tab_dashboard"
                     android:textColor="@color/bike_text_primary"
                     android:textSize="8.5sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
 
@@ -595,8 +596,8 @@
 
                 <ImageView
                     android:id="@+id/tab_icon_cluster"
-                    android:layout_width="15.5dp"
-                    android:layout_height="15.5dp"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/bike_ic_cluster"
                     app:tint="@color/bike_text_muted" />
@@ -610,7 +611,8 @@
                     android:text="@string/bike_tab_cluster"
                     android:textColor="@color/bike_text_muted"
                     android:textSize="8.5sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
 
@@ -642,8 +644,8 @@
 
                 <ImageView
                     android:id="@+id/tab_icon_navigation"
-                    android:layout_width="15.5dp"
-                    android:layout_height="15.5dp"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/bike_ic_navigation"
                     app:tint="@color/bike_text_muted" />
@@ -657,7 +659,8 @@
                     android:text="@string/bike_tab_navigation"
                     android:textColor="@color/bike_text_muted"
                     android:textSize="8.5sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
 
@@ -689,8 +692,8 @@
 
                 <ImageView
                     android:id="@+id/tab_icon_telemetry"
-                    android:layout_width="15.5dp"
-                    android:layout_height="15.5dp"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/bike_ic_telemetry"
                     app:tint="@color/bike_text_muted" />
@@ -704,7 +707,8 @@
                     android:text="@string/bike_tab_telemetry"
                     android:textColor="@color/bike_text_muted"
                     android:textSize="8.5sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
 
@@ -736,8 +740,8 @@
 
                 <ImageView
                     android:id="@+id/tab_icon_media"
-                    android:layout_width="15.5dp"
-                    android:layout_height="15.5dp"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/bike_ic_media"
                     app:tint="@color/bike_text_muted" />
@@ -751,7 +755,8 @@
                     android:text="@string/bike_tab_media"
                     android:textColor="@color/bike_text_muted"
                     android:textSize="8.5sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
 
@@ -783,8 +788,8 @@
 
                 <ImageView
                     android:id="@+id/tab_icon_diagnostics"
-                    android:layout_width="15.5dp"
-                    android:layout_height="15.5dp"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/bike_ic_diagnostics"
                     app:tint="@color/bike_text_muted" />
@@ -798,7 +803,8 @@
                     android:text="@string/bike_tab_diagnostics"
                     android:textColor="@color/bike_text_muted"
                     android:textSize="8.5sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
 
@@ -830,8 +836,8 @@
 
                 <ImageView
                     android:id="@+id/tab_icon_settings"
-                    android:layout_width="15.5dp"
-                    android:layout_height="15.5dp"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/bike_ic_settings"
                     app:tint="@color/bike_text_muted" />
@@ -845,7 +851,8 @@
                     android:text="@string/bike_tab_settings"
                     android:textColor="@color/bike_text_muted"
                     android:textSize="8.5sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
     </LinearLayout>
