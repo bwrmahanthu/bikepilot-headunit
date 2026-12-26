@@ -17,8 +17,8 @@
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingLeft="128dp"
-        android:paddingTop="98dp"
+        android:paddingLeft="118dp"
+        android:paddingTop="90dp"
         android:paddingRight="26dp"
         android:paddingBottom="18dp">
 
