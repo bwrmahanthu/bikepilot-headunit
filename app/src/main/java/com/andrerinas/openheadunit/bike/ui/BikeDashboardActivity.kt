@@ -636,28 +636,26 @@ class BikeDashboardActivity : SurfaceActivity() {
         val safeL = cutoutInsetLeftPx
         val safeR = cutoutInsetRightPx
 
-        bikeSideStatusRail.setPadding(safeL, pad8, 0, pad8)
         bikeTopBar.setPadding(
-            pad10,
+            maxOf(pad10, safeL + pad4),
             bikeTopBar.paddingTop,
             maxOf(pad10, safeR + pad4),
             bikeTopBar.paddingBottom
         )
-        bikeBottomNav.setPadding(0, 0, safeR, 0)
+        bikeBottomNav.setPadding(safeL, 0, safeR, 0)
 
-        // Left side is already clear thanks to bikeSideStatusRail; only guard right cutout.
-        viewTabDashboard.setPadding(pad4, pad4, maxOf(pad4, safeR), pad4)
-        viewTabCluster.setPadding(0, 0, safeR, 0)
-        viewTabAdvCluster.setPadding(pad8, pad6, maxOf(pad8, safeR), pad6)
-        viewTabTelemetry.setPadding(pad8, pad6, maxOf(pad8, safeR), pad6)
-        viewTabMedia.setPadding(pad10, pad10, maxOf(pad10, safeR), pad10)
-        viewTabDiagnostics.setPadding(pad8, pad6, maxOf(pad8, safeR), pad6)
-        viewTabSettings.setPadding(0, 0, safeR, 0)
+        viewTabDashboard.setPadding(maxOf(pad4, safeL), pad4, maxOf(pad4, safeR), pad4)
+        viewTabCluster.setPadding(safeL, 0, safeR, 0)
+        viewTabAdvCluster.setPadding(maxOf(pad8, safeL), pad6, maxOf(pad8, safeR), pad6)
+        viewTabTelemetry.setPadding(maxOf(pad8, safeL), pad6, maxOf(pad8, safeR), pad6)
+        viewTabMedia.setPadding(maxOf(pad10, safeL), pad10, maxOf(pad10, safeR), pad10)
+        viewTabDiagnostics.setPadding(maxOf(pad8, safeL), pad6, maxOf(pad8, safeR), pad6)
+        viewTabSettings.setPadding(safeL, 0, safeR, 0)
 
         val chipLp = aaNavChipsRow.layoutParams as? FrameLayout.LayoutParams
         if (chipLp != null) {
             // Generous top/left inset so circular Fit/Fill & Split View buttons never clip the bezel/top border.
-            chipLp.leftMargin = (12f * d).toInt()
+            chipLp.leftMargin = maxOf((12f * d).toInt(), safeL + (10f * d).toInt())
             chipLp.topMargin = (14f * d).toInt()
             aaNavChipsRow.layoutParams = chipLp
         }
@@ -1626,7 +1624,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         } else {
             val d = resources.displayMetrics.density
             val totalW = bikeContentArea.width
-            val padL = (4f * d).toInt()
+            val padL = maxOf((4f * d).toInt(), cutoutInsetLeftPx)
             val padR = maxOf((4f * d).toInt(), cutoutInsetRightPx)
             val padV = (4f * d).toInt()
             val gap = (4f * d).toInt()
