@@ -67,8 +67,6 @@ import com.andrerinas.openheadunit.bike.model.SpeedUnit
 import com.andrerinas.openheadunit.bike.model.TempUnit
 import com.andrerinas.openheadunit.bike.model.WarmUpStage
 import com.andrerinas.openheadunit.bike.obd.BikeSensorTracker
-import java.text.SimpleDateFormat
-import java.util.Date
 import com.andrerinas.openheadunit.bike.model.VehicleProfile
 import com.andrerinas.openheadunit.bike.model.VehicleType
 import com.andrerinas.openheadunit.bike.obd.BikeTelemetryRepository
