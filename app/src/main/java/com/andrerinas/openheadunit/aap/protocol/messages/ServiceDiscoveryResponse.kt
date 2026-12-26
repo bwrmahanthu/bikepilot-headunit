@@ -147,14 +147,9 @@ internal class ServiceDiscoveryResponse private constructor(proto: Control.Servi
                     } else {
                         geometry.pixelAspectRatioE4
                     }
-                    val densityDecision = if (embeddedHost) {
-                        val targetDpi = minOf(geometry.densityDecision.announced, 160)
-                        geometry.densityDecision.copy(announced = targetDpi)
-                    } else {
-                        geometry.densityDecision
-                    }
+                    val densityDecision = geometry.densityDecision
                     if (embeddedHost) {
-                        AppLog.i("[ServiceDiscovery] Embedded host active -> forcing square pixels (10000) and density cap (${densityDecision.announced} dpi)")
+                        AppLog.i("[ServiceDiscovery] Embedded host active -> forcing square pixels (10000), density ${densityDecision.announced} dpi")
                     }
                     AppLog.i("[ServiceDiscovery] Density is: " + com.andrerinas.openheadunit.utils.AnnouncedDensityPolicy.describe(
                         densityDecision,
