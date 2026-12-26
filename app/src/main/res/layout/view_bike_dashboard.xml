@@ -11,7 +11,7 @@
     android:paddingRight="8dp"
     android:paddingBottom="6dp">
 
-    <!-- LEFT ~46% INSTRUMENT CLUSTER -->
+    <!-- LEFT ~46% MOTORSPORT CARD STACK -->
     <LinearLayout
         android:id="@+id/dashboard_left_cluster"
         android:layout_width="0dp"
@@ -20,240 +20,331 @@
         android:layout_weight="0.46"
         android:orientation="vertical">
 
-        <!-- Upper Cluster: RpmGaugeView + SPEED cleanly centered left, GEAR card right -->
+        <!-- CARD 1: Sweeping Horizontal Segmented RPM Bar + Center Readout -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1.15"
+            android:background="@drawable/bike_card_bg"
+            android:paddingLeft="2dp"
+            android:paddingTop="2dp"
+            android:paddingRight="2dp"
+            android:paddingBottom="2dp">
+
+            <com.andrerinas.openheadunit.bike.ui.HorizontalCurvedRpmBarView
+                android:id="@+id/rpm_bar_dashboard"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+        </FrameLayout>
+
+        <!-- ROW 2: Big Speed Card + Compact Gear Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
+            android:layout_marginTop="6dp"
+            android:layout_weight="0.92"
+            android:baselineAligned="false"
             android:orientation="horizontal">
 
-            <!-- Left dial column: RpmGaugeView + centered SPEED block below arc opening -->
-            <FrameLayout
+            <!-- Speed Card -->
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1">
+                android:layout_marginRight="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bike_card_bg"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp">
 
-                <com.andrerinas.openheadunit.bike.ui.RpmGaugeView
-                    android:id="@+id/rpm_gauge_view"
-                    android:layout_width="match_parent"
-                    android:layout_height="172dp"
-                    android:layout_gravity="top|center_horizontal" />
-
-                <!-- Big tabular SPEED readout sitting cleanly under the gauge arc opening -->
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="bottom|center_horizontal"
-                    android:layout_marginBottom="0dp"
-                    android:gravity="center_horizontal"
-                    android:orientation="vertical">
-
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:id="@+id/tv_speed_value"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFeatureSettings="tnum"
-                            android:includeFontPadding="false"
-                            android:text="0"
-                            android:textColor="@color/bike_text_primary"
-                            android:textSize="36sp"
-                            android:textStyle="bold" />
-
-                        <LinearLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginLeft="6dp"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:includeFontPadding="false"
-                                android:text="@string/bike_speed_label"
-                                android:textColor="@color/bike_text_muted"
-                                android:textSize="8.5sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/tv_speed_unit"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:includeFontPadding="false"
-                                android:text="km/h"
-                                android:textColor="@color/bike_text_primary"
-                                android:textSize="12.5sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-                    </LinearLayout>
+                    android:gravity="bottom"
+                    android:orientation="horizontal">
 
                     <TextView
-                        android:id="@+id/tv_speed_subline"
+                        android:id="@+id/tv_speed_value"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFeatureSettings="tnum"
                         android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="THR 0% • 14.1V"
-                        android:textColor="@color/bike_text_muted"
-                        android:textSize="8.5sp" />
-                </LinearLayout>
-            </FrameLayout>
+                        android:text="0"
+                        android:textColor="@color/bike_text_primary"
+                        android:textSize="44sp"
+                        android:textStyle="bold" />
 
-            <!-- GEAR Card beside the gauge arc -->
-            <LinearLayout
+                    <TextView
+                        android:id="@+id/tv_speed_unit"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="5dp"
+                        android:layout_marginBottom="4dp"
+                        android:includeFontPadding="false"
+                        android:text="km/h"
+                        android:textColor="@color/bike_text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_speed_subline"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="THR 0%"
+                    android:textColor="@color/bike_text_secondary"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <!-- Gear Card -->
+            <FrameLayout
                 android:id="@+id/card_gear"
-                android:layout_width="wrap_content"
-                android:layout_height="76dp"
-                android:layout_marginLeft="4dp"
-                android:layout_marginRight="2dp"
-                android:background="@drawable/bike_card_gear_bg"
-                android:gravity="center"
-                android:minWidth="122dp"
-                android:orientation="vertical"
-                android:paddingLeft="8dp"
-                android:paddingTop="6dp"
-                android:paddingRight="8dp"
-                android:paddingBottom="6dp">
+                android:layout_width="108dp"
+                android:layout_height="match_parent"
+                android:background="@drawable/bike_card_bg"
+                android:padding="8dp">
 
                 <LinearLayout
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:layout_height="36dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bike_chip_bg"
+                    android:gravity="center"
+                    android:minWidth="80dp"
+                    android:orientation="horizontal"
+                    android:paddingLeft="10dp"
+                    android:paddingRight="10dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/bike_gear_label"
-                        android:textColor="@color/bike_text_secondary"
-                        android:textSize="10.5sp"
+                        android:includeFontPadding="false"
+                        android:text="@string/bike_gear_short"
+                        android:textColor="@color/bike_text_muted"
+                        android:textSize="10sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_gear_value"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginLeft="7dp"
+                        android:layout_marginLeft="6dp"
                         android:fontFeatureSettings="tnum"
                         android:includeFontPadding="false"
                         android:text="N"
                         android:textColor="@color/bike_text_primary"
-                        android:textSize="31sp"
+                        android:textSize="21sp"
                         android:textStyle="bold" />
                 </LinearLayout>
-
-                <!-- Dynamic gear strip populated cleanly by BikeDashboardActivity -->
-                <LinearLayout
-                    android:id="@+id/gear_strip_container"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:gravity="center"
-                    android:orientation="horizontal" />
-            </LinearLayout>
+            </FrameLayout>
         </LinearLayout>
 
-        <!-- Bottom Row: ENGINE TEMP + AVG FUEL / RANGE cards (60dp height) -->
+        <!-- ROW 3: 3 Equal Info Pill Cards (ODO | TRIP A | BATT) -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="60dp"
-            android:layout_marginTop="4dp"
+            android:layout_height="36dp"
+            android:layout_marginTop="6dp"
             android:baselineAligned="false"
             android:orientation="horizontal">
 
-            <!-- ENGINE TEMP Card -->
+            <!-- ODO -->
             <LinearLayout
-                android:id="@+id/card_engine_temp"
+                android:id="@+id/card_dash_odo"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_marginRight="4dp"
                 android:layout_weight="1"
                 android:background="@drawable/bike_card_bg"
-                android:orientation="vertical"
-                android:paddingLeft="9dp"
-                android:paddingTop="6dp"
-                android:paddingRight="9dp"
-                android:paddingBottom="5dp">
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
+                <ImageView
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_odo"
+                    app:tint="@color/bike_text_muted" />
+
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:layout_marginLeft="4dp"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/bike_odo_short"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
 
-                    <ImageView
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/bike_ic_temp"
-                        app:tint="@color/bike_text_secondary" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginLeft="4dp"
-                        android:layout_weight="1"
-                        android:maxLines="1"
-                        android:text="@string/bike_engine_temp_label"
-                        android:textColor="@color/bike_text_secondary"
-                        android:textSize="9sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tv_temp_value"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFeatureSettings="tnum"
-                        android:maxLines="1"
-                        android:text="90°C"
-                        android:textColor="@color/bike_text_primary"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <com.andrerinas.openheadunit.bike.ui.GradientBarView
-                    android:id="@+id/bar_engine_temp"
-                    android:layout_width="match_parent"
-                    android:layout_height="16dp"
-                    android:layout_marginTop="4dp" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
+                <TextView
+                    android:id="@+id/tv_dash_odo"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:orientation="horizontal">
+                    android:layout_marginLeft="4dp"
+                    android:ellipsize="end"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="0 km"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/bike_temp_cool"
-                        android:textColor="@color/bike_text_muted"
-                        android:textSize="8.5sp" />
+            <!-- TRIP A -->
+            <LinearLayout
+                android:id="@+id/card_dash_trip_a"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginLeft="2dp"
+                android:layout_marginRight="2dp"
+                android:layout_weight="1"
+                android:background="@drawable/bike_card_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/bike_temp_normal"
-                        android:textColor="@color/bike_text_muted"
-                        android:textSize="8.5sp" />
+                <ImageView
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_route"
+                    app:tint="@color/bike_text_muted" />
 
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:gravity="end"
-                        android:text="@string/bike_temp_hot"
-                        android:textColor="@color/bike_text_muted"
-                        android:textSize="8.5sp" />
-                </LinearLayout>
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="3dp"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/bike_trip_a_short"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_dash_trip_a"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:ellipsize="end"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="0.0 km"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- BATT -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginLeft="4dp"
+                android:layout_weight="0.92"
+                android:background="@drawable/bike_card_bg"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp">
+
+                <ImageView
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_battery"
+                    app:tint="@color/bike_text_muted" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="3dp"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/bike_batt_short"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_dash_batt"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="14.1V"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ROW 4: Bottom Strip (TEMP | AVG FUEL & RANGE) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_marginTop="6dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <!-- TEMP Card -->
+            <LinearLayout
+                android:id="@+id/card_engine_temp"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginRight="6dp"
+                android:layout_weight="0.33"
+                android:background="@drawable/bike_card_bg"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp">
+
+                <ImageView
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_temp"
+                    app:tint="@color/bike_text_secondary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/bike_temp_short"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="9sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_temp_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="5dp"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="90°C"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <!-- AVG FUEL / RANGE Card -->
@@ -261,81 +352,71 @@
                 android:id="@+id/card_avg_fuel"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginLeft="4dp"
-                android:layout_weight="1"
+                android:layout_weight="0.67"
                 android:background="@drawable/bike_card_bg"
-                android:orientation="vertical"
-                android:paddingLeft="9dp"
-                android:paddingTop="6dp"
-                android:paddingRight="9dp"
-                android:paddingBottom="5dp">
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
+                <ImageView
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_fuel"
+                    app:tint="@color/bike_text_secondary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:layout_marginLeft="4dp"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/bike_fuel_short"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
 
-                    <ImageView
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/bike_ic_fuel"
-                        app:tint="@color/bike_text_secondary" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginLeft="4dp"
-                        android:layout_weight="1"
-                        android:maxLines="1"
-                        android:text="@string/bike_avg_fuel_label"
-                        android:textColor="@color/bike_text_secondary"
-                        android:textSize="9sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tv_fuel_value"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFeatureSettings="tnum"
-                        android:maxLines="1"
-                        android:text="28.0 km/L"
-                        android:textColor="@color/bike_text_primary"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <com.andrerinas.openheadunit.bike.ui.GradientBarView
-                    android:id="@+id/bar_avg_fuel"
-                    android:layout_width="match_parent"
-                    android:layout_height="16dp"
-                    android:layout_marginTop="4dp" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
+                <TextView
+                    android:id="@+id/tv_fuel_value"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:orientation="horizontal">
+                    android:layout_marginLeft="4dp"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="21.1 km/L"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/bike_range_label"
-                        android:textColor="@color/bike_text_muted"
-                        android:textSize="8.5sp" />
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
 
-                    <TextView
-                        android:id="@+id/tv_range_value"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginLeft="4dp"
-                        android:fontFeatureSettings="tnum"
-                        android:text="420 km"
-                        android:textColor="@color/bike_text_primary"
-                        android:textSize="8.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/bike_range_short"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_range_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="310 km"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

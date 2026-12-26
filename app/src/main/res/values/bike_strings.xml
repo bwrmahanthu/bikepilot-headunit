@@ -24,7 +24,14 @@
     <string name="bike_rpm_unit">RPM</string>
     <string name="bike_rpm_x1000">RPM x1000</string>
     <string name="bike_gear_label">GEAR:</string>
+    <string name="bike_gear_short">GEAR</string>
     <string name="bike_speed_label">SPEED</string>
+    <string name="bike_odo_short">ODO</string>
+    <string name="bike_trip_a_short">TRIP A</string>
+    <string name="bike_batt_short">BATT</string>
+    <string name="bike_temp_short">TEMP</string>
+    <string name="bike_fuel_short">AVG FUEL</string>
+    <string name="bike_range_short">RANGE</string>
     <string name="bike_engine_temp_label">ENGINE TEMP:</string>
     <string name="bike_temp_cool">Cool</string>
     <string name="bike_temp_normal">Normal</string>

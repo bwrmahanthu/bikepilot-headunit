@@ -373,13 +373,13 @@ class CurvedRpmBarView @JvmOverloads constructor(
 
         // Smooth damped needle/bar interpolation
         val now = SystemClock.uptimeMillis()
-        val dtSec = if (lastFrameMs == 0L) 0.016f else ((now - lastFrameMs).coerceIn(1L, 80L)) / 1000f
+        val dtSec = if (lastFrameMs == 0L) 0.016f else ((now - lastFrameMs).coerceIn(1L, 50L)) / 1000f
         lastFrameMs = now
 
         val diff = targetRpm - displayedRpm
-        val stillAnimating = abs(diff) > 10f
+        val stillAnimating = abs(diff) > 5f
         if (stillAnimating) {
-            val alpha = (1f - exp((-16f * dtSec).toDouble()).toFloat()).coerceIn(0.10f, 0.88f)
+            val alpha = (1f - exp((-18f * dtSec).toDouble()).toFloat()).coerceIn(0.08f, 0.90f)
             displayedRpm += diff * alpha
         } else {
             displayedRpm = targetRpm

@@ -31,21 +31,35 @@
             android:textSize="12sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tv_top_vehicle"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="20dp"
             android:layout_marginLeft="8dp"
             android:background="@drawable/bike_pill_bg"
-            android:ellipsize="end"
             android:gravity="center_vertical"
-            android:maxLines="1"
-            android:maxWidth="130dp"
-            android:paddingLeft="8dp"
-            android:paddingRight="8dp"
-            android:text="My Bike"
-            android:textColor="@color/bike_text_secondary"
-            android:textSize="9.5sp" />
+            android:orientation="horizontal"
+            android:paddingLeft="7dp"
+            android:paddingRight="8dp">
+
+            <ImageView
+                android:layout_width="13dp"
+                android:layout_height="13dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/bike_ic_moto"
+                app:tint="@color/bike_text_secondary" />
+
+            <TextView
+                android:id="@+id/tv_top_vehicle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="5dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:maxWidth="120dp"
+                android:text="My Bike"
+                android:textColor="@color/bike_text_secondary"
+                android:textSize="9.5sp" />
+        </LinearLayout>
 
         <View
             android:layout_width="0dp"

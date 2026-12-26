@@ -152,20 +152,30 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var navTabs: List<NavTabViews>
 
     // Dashboard views
-    private lateinit var rpmGaugeView: RpmGaugeView
+    private lateinit var rpmBarDashboard: HorizontalCurvedRpmBarView
     private lateinit var tvGearValue: TextView
-    private lateinit var gearStripContainer: LinearLayout
     private lateinit var tvSpeedValue: TextView
     private lateinit var tvSpeedUnit: TextView
     private lateinit var tvSpeedSubline: TextView
+    private lateinit var tvDashOdo: TextView
+    private lateinit var tvDashTripA: TextView
+    private lateinit var tvDashBatt: TextView
     private lateinit var tvTempValue: TextView
-    private lateinit var barEngineTemp: GradientBarView
     private lateinit var tvFuelValue: TextView
-    private lateinit var barAvgFuel: GradientBarView
     private lateinit var tvRangeValue: TextView
-    private var lastGearStripSignature: String = ""
-    private val gearStripLabels = ArrayList<Pair<String, View>>() // label -> underline view
-    private val gearStripTexts = ArrayList<TextView>()
+
+    // Cached rendered strings to avoid redundant measure/layout passes at 15 Hz
+    private var lastSpeedStr: String = ""
+    private var lastGearStr: String = ""
+    private var lastThrStr: String = ""
+    private var lastOdoStr: String = ""
+    private var lastTripAStr: String = ""
+    private var lastBattStr: String = ""
+    private var lastTempStr: String = ""
+    private var lastFuelStr: String = ""
+    private var lastRangeStr: String = ""
+    private var lastTempColor: Int = 0
+    private var lastBattColor: Int = 0
 
     // Telemetry views
     private lateinit var chartRpm: TelemetrySparklineView
@@ -447,16 +457,16 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
 
         // Dashboard
-        rpmGaugeView = findViewById(R.id.rpm_gauge_view)
+        rpmBarDashboard = findViewById(R.id.rpm_bar_dashboard)
         tvGearValue = findViewById(R.id.tv_gear_value)
-        gearStripContainer = findViewById(R.id.gear_strip_container)
         tvSpeedValue = findViewById(R.id.tv_speed_value)
         tvSpeedUnit = findViewById(R.id.tv_speed_unit)
         tvSpeedSubline = findViewById(R.id.tv_speed_subline)
+        tvDashOdo = findViewById(R.id.tv_dash_odo)
+        tvDashTripA = findViewById(R.id.tv_dash_trip_a)
+        tvDashBatt = findViewById(R.id.tv_dash_batt)
         tvTempValue = findViewById(R.id.tv_temp_value)
-        barEngineTemp = findViewById(R.id.bar_engine_temp)
         tvFuelValue = findViewById(R.id.tv_fuel_value)
-        barAvgFuel = findViewById(R.id.bar_avg_fuel)
         tvRangeValue = findViewById(R.id.tv_range_value)
 
         // Telemetry
@@ -597,8 +607,19 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun setupDashboardViews() {
-        barEngineTemp.setMode(GradientBarView.Mode.GRADIENT_TEMP)
-        barAvgFuel.setMode(GradientBarView.Mode.FUEL_PROGRESS)
+        findViewById<View>(R.id.card_dash_odo).setOnClickListener {
+            showEditOdometerDialog()
+        }
+        findViewById<View>(R.id.card_dash_trip_a).setOnClickListener {
+            AlertDialog.Builder(this, R.style.DarkAlertDialog)
+                .setTitle(R.string.bike_cluster_reset_trip1_title)
+                .setMessage(R.string.bike_cluster_reset_trip_msg)
+                .setNegativeButton(R.string.bike_cancel, null)
+                .setPositiveButton(R.string.bike_reset) { _, _ ->
+                    telemetryRepo.resetTrip1()
+                }
+                .show()
+        }
         applyProfileToDashboard(currentProfile)
     }
 
@@ -1173,65 +1194,11 @@ class BikeDashboardActivity : SurfaceActivity() {
 
     private fun applyProfileToDashboard(profile: VehicleProfile) {
         tvTopVehicle.text = profile.vehicleName
-        rpmGaugeView.setProfile(profile.topRpm, profile.amberRpm, profile.redlineRpm)
+        rpmBarDashboard.setProfile(profile.topRpm, profile.amberRpm, profile.redlineRpm)
         clusterRpmBar.setProfile(profile.topRpm, profile.amberRpm, profile.redlineRpm)
         val unitLabel = BikeCalculations.speedUnitLabel(profile.speedUnit)
         tvSpeedUnit.text = unitLabel
         tvClusterSpeedUnit.text = unitLabel
-        rebuildGearStripIfNeeded(profile)
-    }
-
-    private fun rebuildGearStripIfNeeded(profile: VehicleProfile) {
-        val signature = if (profile.hasPrnd) "PRND" else "MOTO:${profile.totalGears}"
-        if (signature == lastGearStripSignature) return
-        lastGearStripSignature = signature
-
-        gearStripContainer.removeAllViews()
-        gearStripLabels.clear()
-        gearStripTexts.clear()
-
-        val labels = if (profile.hasPrnd) {
-            listOf("P", "R", "N", "D")
-        } else {
-            buildList {
-                add("N")
-                for (g in 1..profile.totalGears.coerceIn(1, 7)) add(g.toString())
-            }
-        }
-
-        val d = resources.displayMetrics.density
-        for (lbl in labels) {
-            val col = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                val lp = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-                lp.leftMargin = (2.5f * d).toInt()
-                lp.rightMargin = (2.5f * d).toInt()
-                layoutParams = lp
-            }
-            val tv = TextView(this).apply {
-                text = lbl
-                textSize = if (labels.size > 6) 10f else 11f
-                typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(context, R.color.bike_text_subtle))
-                includeFontPadding = false
-            }
-            val underline = View(this).apply {
-                layoutParams = LinearLayout.LayoutParams((10f * d).toInt(), (2f * d).toInt()).apply {
-                    topMargin = (1.5f * d).toInt()
-                }
-                setBackgroundColor(ContextCompat.getColor(context, R.color.bike_accent_cyan))
-                visibility = View.INVISIBLE
-            }
-            col.addView(tv)
-            col.addView(underline)
-            gearStripContainer.addView(col)
-            gearStripTexts.add(tv)
-            gearStripLabels.add(lbl to underline)
-        }
     }
 
     private fun renderTelemetry(t: BikeTelemetry, profile: VehicleProfile) {
@@ -1258,56 +1225,97 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
         suppressSwitchCallbacks = false
 
-        // Dashboard gauges & cards
-        rpmGaugeView.setRpm(t.rpm)
+        // Dashboard sweeping RPM bar (fluid 60 FPS Choreographer-smoothed)
+        rpmBarDashboard.setRpm(t.rpm)
+
         val gearDisplay = if (profile.hasPrnd && t.gearNumber > 0) {
             t.gearNumber.toString()
         } else {
             t.gearLabel
         }
-        tvGearValue.text = gearDisplay
-        val activeStripKey = t.gearLabel
-        val white = ContextCompat.getColor(this, R.color.bike_text_primary)
-        val dim = ContextCompat.getColor(this, R.color.bike_text_subtle)
-        for (i in gearStripLabels.indices) {
-            val (lbl, underline) = gearStripLabels[i]
-            val selected = lbl == activeStripKey
-            gearStripTexts[i].setTextColor(if (selected) white else dim)
-            underline.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+        if (gearDisplay != lastGearStr) {
+            lastGearStr = gearDisplay
+            tvGearValue.text = gearDisplay
         }
 
-        tvSpeedValue.text = BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)
-        tvSpeedSubline.text = String.format(
-            Locale.US,
-            "THR %d%% • %.1fV",
-            t.throttlePct.toInt(),
-            t.batteryVoltageV
-        )
+        val speedStr = BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)
+        if (speedStr != lastSpeedStr) {
+            lastSpeedStr = speedStr
+            tvSpeedValue.text = speedStr
+        }
 
-        // Engine Temp card
-        val isHot = t.coolantTempC >= profile.coolantWarnC
-        tvTempValue.text = BikeCalculations.formatTemp(t.coolantTempC, profile.tempUnit)
-        tvTempValue.setTextColor(
-            ContextCompat.getColor(this, if (isHot) R.color.bike_redline else R.color.bike_text_primary)
-        )
-        val tempSpan = (profile.coolantWarnC + 12 - 40).coerceAtLeast(40).toFloat()
-        barEngineTemp.setProgress(((t.coolantTempC - 40) / tempSpan).coerceIn(0f, 1f))
+        val thrStr = "THR ${t.throttlePct.toInt()}%"
+        if (thrStr != lastThrStr) {
+            lastThrStr = thrStr
+            tvSpeedSubline.text = thrStr
+        }
 
-        // Avg Fuel / Range card
+        // Row 3: ODO | TRIP A | BATT
+        val distSuffix = if (profile.speedUnit == SpeedUnit.MPH) "mi" else "km"
+        val odoConverted = BikeCalculations.convertSpeed(t.odometerKm, profile.speedUnit).toInt()
+        val odoStr = String.format(Locale.US, "%,d %s", odoConverted, distSuffix)
+        if (odoStr != lastOdoStr) {
+            lastOdoStr = odoStr
+            tvDashOdo.text = odoStr
+        }
+
+        val tripAStr = "${BikeCalculations.formatDistance(t.tripDistanceKm, profile.speedUnit)} $distSuffix"
+        if (tripAStr != lastTripAStr) {
+            lastTripAStr = tripAStr
+            tvDashTripA.text = tripAStr
+        }
+
+        val battStr = String.format(Locale.US, "%.1fV", t.batteryVoltageV)
+        if (battStr != lastBattStr) {
+            lastBattStr = battStr
+            tvDashBatt.text = battStr
+        }
+        val battColor = ContextCompat.getColor(
+            this,
+            if (t.batteryVoltageV <= 11.8f) R.color.bike_redline else R.color.bike_text_primary
+        )
+        if (battColor != lastBattColor) {
+            lastBattColor = battColor
+            tvDashBatt.setTextColor(battColor)
+        }
+
+        // Row 4: TEMP | AVG FUEL & RANGE
+        val tempStr = BikeCalculations.formatTemp(t.coolantTempC, profile.tempUnit)
+        if (tempStr != lastTempStr) {
+            lastTempStr = tempStr
+            tvTempValue.text = tempStr
+        }
+        val tempColor = ContextCompat.getColor(
+            this,
+            when {
+                t.coolantTempC >= profile.coolantWarnC -> R.color.bike_redline
+                t.coolantTempC >= profile.coolantWarnC - 10 -> R.color.bike_amber
+                else -> R.color.bike_text_primary
+            }
+        )
+        if (tempColor != lastTempColor) {
+            lastTempColor = tempColor
+            tvTempValue.setTextColor(tempColor)
+        }
+
         val fuelFormatted = BikeCalculations.formatFuel(t.avgFuelKmL, profile.fuelUnit)
-        tvFuelValue.text = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
-        val fuelProgress = if (profile.baselineKmL > 0f && t.avgFuelKmL > 0f) {
-            (t.avgFuelKmL / (profile.baselineKmL * 1.4f)).coerceIn(0f, 1f)
-        } else 0f
-        barAvgFuel.setProgress(fuelProgress)
-        tvRangeValue.text = BikeCalculations.formatRange(t.estimatedRangeKm, profile.speedUnit)
+        val fuelStr = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
+        if (fuelStr != lastFuelStr) {
+            lastFuelStr = fuelStr
+            tvFuelValue.text = fuelStr
+        }
+
+        val rangeStr = BikeCalculations.formatRange(t.estimatedRangeKm, profile.speedUnit)
+        if (rangeStr != lastRangeStr) {
+            lastRangeStr = rangeStr
+            tvRangeValue.text = rangeStr
+        }
 
         // Telemetry stats row
         tvStatMaxRpm.text = t.maxRpm.toString()
         tvStatMaxSpeed.text = "${BikeCalculations.formatSpeed(t.maxSpeedKmh.toFloat(), profile.speedUnit)} ${profile.speedUnit.label}"
         tvStatPeakTemp.text = BikeCalculations.formatTemp(t.peakTempC, profile.tempUnit)
-        val distSuffix = if (profile.speedUnit == SpeedUnit.MPH) "mi" else "km"
-        tvStatTrip.text = "${BikeCalculations.formatDistance(t.tripDistanceKm, profile.speedUnit)} $distSuffix"
+        tvStatTrip.text = tripAStr
         tvStatVoltage.text = String.format(Locale.US, "%.1f V", t.batteryVoltageV)
         tvStatLoad.text = "${t.engineLoadPct.toInt()}%"
         tvStatIntake.text = BikeCalculations.formatTemp(t.intakeTempC, profile.tempUnit)
