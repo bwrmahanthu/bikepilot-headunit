@@ -37,6 +37,8 @@ class CurvedRpmBarView @JvmOverloads constructor(
 
     private var targetRpm: Float = 0f
     private var displayedRpm: Float = 0f
+    private var peakRpm: Float = 0f
+    private var peakHoldUntilMs: Long = 0L
     private var lastFrameMs: Long = 0L
     private var lastSampleMs: Long = 0L
     private var lastSampleRpm: Float = 0f
@@ -186,19 +188,19 @@ class CurvedRpmBarView @JvmOverloads constructor(
     private fun rebuildGeometryAndBitmap(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
 
-        val barThickness = (28f * density).coerceIn(22f * density, h * 0.12f)
+        val barThickness = (38f * density).coerceIn(30f * density, h * 0.155f)
         barHalfH = barThickness * 0.5f
 
-        val leftLabelPad = 50f * density
-        val topLabelPad = 42f * density
+        val leftLabelPad = 56f * density
+        val topLabelPad = 48f * density
         val rightPad = 24f * density
-        val bottomPad = 28f * density
+        val bottomPad = 22f * density
 
         val xLeft = leftLabelPad + barHalfH
         val yTop = topLabelPad + barHalfH
-        val yBottom = (h - bottomPad - barHalfH).coerceAtLeast(yTop + 80f * density)
+        val yBottom = (h - bottomPad - barHalfH).coerceAtLeast(yTop + 96f * density)
         val xRight = (w - rightPad).coerceAtLeast(xLeft + 180f * density)
-        val bevel = ((yBottom - yTop) * 0.34f).coerceIn(36f * density, 78f * density)
+        val bevel = ((yBottom - yTop) * 0.36f).coerceIn(42f * density, 88f * density)
 
         nodeX[0] = xLeft; nodeY[0] = yBottom
         nodeX[1] = xLeft; nodeY[1] = yTop + bevel
@@ -231,12 +233,12 @@ class CurvedRpmBarView @JvmOverloads constructor(
         labelX = FloatArray(labelKValues.size)
         labelY = FloatArray(labelKValues.size)
 
-        val tickGap = 6f * density
-        val majorTickLen = 10f * density
-        val minorTickLen = 5.5f * density
-        val labelOffset = barHalfH + tickGap + majorTickLen + 13.5f * density
+        val tickGap = 6.5f * density
+        val majorTickLen = 11.5f * density
+        val minorTickLen = 6.5f * density
+        val labelOffset = barHalfH + tickGap + majorTickLen + 15.5f * density
 
-        val lblTextSize = 18.5f * density
+        val lblTextSize = 21f * density
         activeLabelHaloPaint.textSize = lblTextSize
         activeLabelCorePaint.textSize = lblTextSize
 
@@ -255,6 +257,51 @@ class CurvedRpmBarView @JvmOverloads constructor(
         c.drawPath(bgUpper, p)
         p.color = colUnlitInner
         c.drawPath(bgLower, p)
+
+        // Subtle shift-zone background tint in amber & redline sections so powerband reads even at idle
+        val amberStartS = (amberRpm.toFloat() / topRpm.toFloat()).coerceIn(0f, 1f) * totalLen
+        val redStartS = (redlineRpm.toFloat() / topRpm.toFloat()).coerceIn(0f, 1f) * totalLen
+        val zoneTint = Path()
+        if (redStartS > amberStartS + 0.5f) {
+            buildLaneRibbonPath(amberStartS, redStartS, -barHalfH, barHalfH, zoneTint)
+            p.color = Color.argb(if (lightMode) 26 else 22, 245, 158, 11)
+            c.drawPath(zoneTint, p)
+        }
+        if (totalLen > redStartS + 0.5f) {
+            buildLaneRibbonPath(redStartS, totalLen, -barHalfH, barHalfH, zoneTint)
+            p.color = Color.argb(if (lightMode) 34 else 38, 239, 68, 68)
+            c.drawPath(zoneTint, p)
+        }
+
+        // Crisp hairline rim outline around full bar
+        val rimPath = Path()
+        buildLaneRibbonPath(0f, totalLen, -barHalfH, barHalfH, rimPath)
+        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.1f * density
+            color = if (lightMode) Color.argb(55, 15, 23, 42) else Color.argb(46, 255, 255, 255)
+        }
+        c.drawPath(rimPath, rimPaint)
+
+        // Modern micro-segment dividers every 250 RPM inside the unlit ribbon
+        val segTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f * density
+            color = if (lightMode) Color.argb(55, 255, 255, 255) else Color.argb(145, 6, 6, 8)
+        }
+        var qRpm = 250
+        while (qRpm < topRpm) {
+            val s = (qRpm.toFloat() / topRpm.toFloat()).coerceIn(0f, 1f) * totalLen
+            sampleAt(s, tipScratch)
+            c.drawLine(
+                tipScratch[0] - tipScratch[2] * (barHalfH - 1f),
+                tipScratch[1] - tipScratch[3] * (barHalfH - 1f),
+                tipScratch[0] + tipScratch[2] * (barHalfH - 1f),
+                tipScratch[1] + tipScratch[3] * (barHalfH - 1f),
+                segTickPaint
+            )
+            qRpm += 250
+        }
 
         val creasePath = Path()
         buildCenterlineSlice(0f, totalLen, creasePath)
@@ -412,17 +459,29 @@ class CurvedRpmBarView @JvmOverloads constructor(
         }
 
         val diff = goalRpm - displayedRpm
-        val stillAnimating = abs(diff) > 3f || abs(targetRpm - displayedRpm) > 4f
-        if (stillAnimating) {
+        val rpmAnimating = abs(diff) > 3f || abs(targetRpm - displayedRpm) > 4f
+        if (rpmAnimating) {
             val smoothRate = if (targetRpm <= 10f && displayedRpm > 40f) {
                 4.0f
             } else {
-                (2.8f / intervalSec).coerceIn(3.5f, 12.0f)
+                (3.1f / intervalSec).coerceIn(3.8f, 13.5f)
             }
-            val alpha = (1f - exp((-smoothRate * dtSec).toDouble()).toFloat()).coerceIn(0.03f, 0.85f)
+            val alpha = (1f - exp((-smoothRate * dtSec).toDouble()).toFloat()).coerceIn(0.03f, 0.88f)
             displayedRpm += diff * alpha
         } else {
             displayedRpm = targetRpm
+        }
+
+        // Motorsport peak-RPM hold marker (holds 1.1s then smoothly glides back down)
+        if (displayedRpm >= peakRpm) {
+            peakRpm = displayedRpm
+            peakHoldUntilMs = now + 1100L
+        } else if (now > peakHoldUntilMs) {
+            peakRpm = (peakRpm - (topRpm * 0.42f * dtSec)).coerceAtLeast(displayedRpm)
+        }
+        val peakAnimating = peakRpm > displayedRpm + 25f
+        val stillAnimating = rpmAnimating || peakAnimating
+        if (!stillAnimating) {
             lastFrameMs = 0L
         }
 
@@ -469,12 +528,41 @@ class CurvedRpmBarView @JvmOverloads constructor(
                 tipS >= amberS -> colLitAmberUpper
                 else -> Color.WHITE
             }
-            tipGlowPaint.strokeWidth = 7f * density
-            tipGlowPaint.color = Color.argb(75, Color.red(edgeCol), Color.green(edgeCol), Color.blue(edgeCol))
+            // Subtle modern energy tail glow directly behind the leading tip
+            val tailStart = (tipS - 64f * density).coerceAtLeast(0f)
+            if (tipS > tailStart + 4f) {
+                buildLaneRibbonPath(tailStart, tipS, -barHalfH, barHalfH, redUpperPath)
+                fillPaint.color = Color.argb(if (tipS >= amberS) 48 else 28, Color.red(edgeCol), Color.green(edgeCol), Color.blue(edgeCol))
+                canvas.drawPath(redUpperPath, fillPaint)
+            }
+            tipGlowPaint.strokeWidth = 10f * density
+            tipGlowPaint.color = Color.argb(90, Color.red(edgeCol), Color.green(edgeCol), Color.blue(edgeCol))
             canvas.drawLine(x1, y1, x2, y2, tipGlowPaint)
-            tipGlowPaint.strokeWidth = 2.5f * density
+            tipGlowPaint.strokeWidth = 3f * density
             tipGlowPaint.color = if (lightMode && tipS < amberS) Color.BLACK else Color.WHITE
             canvas.drawLine(x1, y1, x2, y2, tipGlowPaint)
+        }
+
+        // Peak-hold marker tick (subtle thin vertical line above current tip)
+        if (peakRpm > displayedRpm + 180f) {
+            val peakS = (peakRpm / topRpm.toFloat()).coerceIn(0f, 1f) * totalLen
+            sampleAt(peakS, tipScratch)
+            val pExt = barHalfH + 3f * density
+            val pCol = when {
+                peakRpm >= redlineRpm -> colLabelRed
+                peakRpm >= amberRpm -> colLabelAmber
+                lightMode -> Color.parseColor("#0A0A0C")
+                else -> Color.WHITE
+            }
+            tipGlowPaint.strokeWidth = 2.4f * density
+            tipGlowPaint.color = Color.argb(190, Color.red(pCol), Color.green(pCol), Color.blue(pCol))
+            canvas.drawLine(
+                tipScratch[0] - tipScratch[2] * pExt,
+                tipScratch[1] - tipScratch[3] * pExt,
+                tipScratch[0] + tipScratch[2] * pExt,
+                tipScratch[1] + tipScratch[3] * pExt,
+                tipGlowPaint
+            )
         }
 
         // 3. Soft glowing active italic numeral

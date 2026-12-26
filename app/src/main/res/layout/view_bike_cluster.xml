@@ -17,10 +17,10 @@
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingLeft="118dp"
-        android:paddingTop="86dp"
-        android:paddingRight="34dp"
-        android:paddingBottom="28dp">
+        android:paddingLeft="128dp"
+        android:paddingTop="98dp"
+        android:paddingRight="26dp"
+        android:paddingBottom="18dp">
 
         <!-- Giant Glowing White Speed Readout + Throttle -->
         <LinearLayout
@@ -94,11 +94,11 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Minimalist Right-Side 2x3 Numeric Grid (no boxes, exact mockup style) -->
+        <!-- Minimalist Right-Side Numeric Grid (no boxes, exact mockup style) -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1.08"
+            android:layout_weight="1.15"
             android:orientation="vertical">
 
             <!-- Row 1: ODOMETER | TRIP 1 -->
@@ -245,7 +245,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Row 3: ENGINE TEMP | AVG FUEL -->
+            <!-- Row 3: ENGINE TEMP | AVG FUEL | INST FUEL -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -256,7 +256,7 @@
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    android:layout_weight="0.82"
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingTop="4dp"
@@ -265,10 +265,11 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:letterSpacing="0.06"
+                        android:letterSpacing="0.05"
+                        android:maxLines="1"
                         android:text="@string/bike_cluster_engine_temp"
                         android:textColor="#6E7781"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -277,16 +278,17 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:fontFeatureSettings="tnum"
+                        android:maxLines="1"
                         android:text="0°C"
                         android:textColor="#22C55E"
-                        android:textSize="26sp"
+                        android:textSize="20sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    android:layout_weight="1.09"
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingTop="4dp"
@@ -295,10 +297,11 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:letterSpacing="0.06"
+                        android:letterSpacing="0.05"
+                        android:maxLines="1"
                         android:text="@string/bike_cluster_avg_fuel"
                         android:textColor="#6E7781"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -307,9 +310,42 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:fontFeatureSettings="tnum"
+                        android:maxLines="1"
                         android:text="0.0 km/L"
                         android:textColor="#D1D5DB"
-                        android:textSize="26sp"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1.09"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:letterSpacing="0.05"
+                        android:maxLines="1"
+                        android:text="INST FUEL"
+                        android:textColor="#6E7781"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_cluster_inst_fuel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFeatureSettings="tnum"
+                        android:maxLines="1"
+                        android:text="--"
+                        android:textColor="#D1D5DB"
+                        android:textSize="20sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>

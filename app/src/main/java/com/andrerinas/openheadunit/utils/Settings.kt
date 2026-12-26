@@ -3685,6 +3685,11 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean("bike-poll-only-enabled-pids", true)
         set(value) { prefs.edit().putBoolean("bike-poll-only-enabled-pids", value).apply() }
 
+    /** Off by default so the phone accelerometer/IMU is never polled unless explicitly enabled. */
+    var bikeLeanAngleEnabled: Boolean
+        get() = prefs.getBoolean("bike-lean-angle-enabled", false)
+        set(value) { prefs.edit().putBoolean("bike-lean-angle-enabled", value).apply() }
+
     var bikeAdvancedClusterPidsCsv: String
         get() = prefs.getString("bike-adv-cluster-pids", "__ALL__") ?: "__ALL__"
         set(value) { prefs.edit().putString("bike-adv-cluster-pids", value).apply() }

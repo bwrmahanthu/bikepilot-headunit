@@ -1397,7 +1397,7 @@
                     android:id="@+id/switch_auto_reconnect_obd"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="10dp"
+                    android:layout_marginLeft="12dp"
                     android:layout_weight="1"
                     android:text="Auto-Reconnect OBD"
                     android:textColor="@color/bike_text_secondary"
@@ -1407,14 +1407,36 @@
                     app:thumbTint="@color/bike_switch_thumb_tint"
                     app:track="@drawable/bike_switch_track"
                     app:trackTint="@color/bike_switch_track_tint" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/switch_poll_enabled_only"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="10dp"
                     android:layout_weight="1"
                     android:text="Poll Enabled PIDs Only"
+                    android:textColor="@color/bike_text_secondary"
+                    android:textSize="10sp"
+                    android:thumb="@drawable/bike_switch_thumb"
+                    app:switchPadding="6dp"
+                    app:thumbTint="@color/bike_switch_thumb_tint"
+                    app:track="@drawable/bike_switch_track"
+                    app:trackTint="@color/bike_switch_track_tint" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switch_lean_angle_enabled"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="12dp"
+                    android:layout_weight="1"
+                    android:text="Lean Angle Sensor (IMU)"
                     android:textColor="@color/bike_text_secondary"
                     android:textSize="10sp"
                     android:thumb="@drawable/bike_switch_thumb"

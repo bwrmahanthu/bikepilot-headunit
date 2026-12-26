@@ -201,6 +201,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var tvClusterBattery: TextView
     private lateinit var tvClusterTemp: TextView
     private lateinit var tvClusterAvgFuel: TextView
+    private lateinit var tvClusterInstFuel: TextView
 
     // Bottom nav items
     private data class NavTabViews(
@@ -242,6 +243,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var switchShiftAlert: SwitchCompat
     private lateinit var switchAutoReconnectObd: SwitchCompat
     private lateinit var switchPollEnabledOnly: SwitchCompat
+    private lateinit var switchLeanAngleEnabled: SwitchCompat
     private lateinit var tvFuelCalStatus: TextView
     private var lastAlertLevel: ShiftAlertLevel = ShiftAlertLevel.NONE
     private var lastWarmupVis: Int = View.GONE
@@ -446,8 +448,10 @@ class BikeDashboardActivity : SurfaceActivity() {
         super.onStart()
         AapService.embeddedProjectionHostActive = true
         projectionController.onStart()
-        if (activeTab == Tab.TELEMETRY) {
+        if (settings.bikeLeanAngleEnabled && activeTab == Tab.TELEMETRY) {
             sensorTracker.start()
+        } else {
+            sensorTracker.stop()
         }
         clockHandler.removeCallbacks(clockRunnable)
         clockHandler.post(clockRunnable)
@@ -642,6 +646,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvClusterBattery = findViewById(R.id.tv_cluster_battery)
         tvClusterTemp = findViewById(R.id.tv_cluster_temp)
         tvClusterAvgFuel = findViewById(R.id.tv_cluster_avg_fuel)
+        tvClusterInstFuel = findViewById(R.id.tv_cluster_inst_fuel)
 
         findViewById<View>(R.id.side_btn_obd_status).setOnClickListener { applyTab(Tab.DIAGNOSTICS) }
         findViewById<View>(R.id.side_btn_aa_status).setOnClickListener { applyTab(Tab.NAVIGATION) }
@@ -743,6 +748,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         switchShiftAlert = findViewById(R.id.switch_shift_alert)
         switchAutoReconnectObd = findViewById(R.id.switch_auto_reconnect_obd)
         switchPollEnabledOnly = findViewById(R.id.switch_poll_enabled_only)
+        switchLeanAngleEnabled = findViewById(R.id.switch_lean_angle_enabled)
         tvFuelCalStatus = findViewById(R.id.tv_fuel_cal_status)
     }
 
@@ -969,6 +975,10 @@ class BikeDashboardActivity : SurfaceActivity() {
             Toast.makeText(this, "Trip reset", Toast.LENGTH_SHORT).show()
         }
         findViewById<View>(R.id.btn_imu_calibrate).setOnClickListener {
+            if (!settings.bikeLeanAngleEnabled) {
+                Toast.makeText(this, "Enable Lean Angle Sensor in Settings first", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             sensorTracker.calibrateZero()
             Toast.makeText(this, "Lean angle zeroed to current upright position", Toast.LENGTH_SHORT).show()
         }
@@ -1207,6 +1217,18 @@ class BikeDashboardActivity : SurfaceActivity() {
         switchPollEnabledOnly.setOnCheckedChangeListener { _, isChecked ->
             settings.bikePollOnlyEnabledPids = isChecked
             telemetryRepo.refreshSecondaryPidFilter()
+        }
+        switchLeanAngleEnabled.isChecked = settings.bikeLeanAngleEnabled
+        switchLeanAngleEnabled.setOnCheckedChangeListener { _, isChecked ->
+            settings.bikeLeanAngleEnabled = isChecked
+            if (isChecked) {
+                if (activeTab == Tab.TELEMETRY) {
+                    sensorTracker.start()
+                }
+            } else {
+                sensorTracker.stop()
+                tvPerfLean.text = "OFF"
+            }
         }
         findViewById<View>(R.id.btn_fillup_calibrate).setOnClickListener { showFillUpDialog() }
         findViewById<View>(R.id.btn_service_tracker).setOnClickListener { showServiceTrackerDialog() }
@@ -1970,7 +1992,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         viewTabDiagnostics.visibility = if (tab == Tab.DIAGNOSTICS) View.VISIBLE else View.GONE
         viewTabSettings.visibility = if (tab == Tab.SETTINGS) View.VISIBLE else View.GONE
 
-        if (tab == Tab.TELEMETRY) {
+        if (settings.bikeLeanAngleEnabled && tab == Tab.TELEMETRY) {
             sensorTracker.start()
         } else {
             sensorTracker.stop()
@@ -2132,6 +2154,12 @@ class BikeDashboardActivity : SurfaceActivity() {
                 }
                 launch {
                     sensorTracker.imu.collect { imu ->
+                        if (!settings.bikeLeanAngleEnabled) {
+                            if (activeTab == Tab.TELEMETRY) {
+                                tvPerfLean.text = "OFF"
+                            }
+                            return@collect
+                        }
                         telemetryRepo.updateImu(imu)
                         if (activeTab == Tab.TELEMETRY) {
                             tvPerfLean.text = String.format(
@@ -2322,6 +2350,8 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
         tvClusterTemp.setTextColor(clusterTempColor)
         tvClusterAvgFuel.text = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
+        val instFuelFormatted = BikeCalculations.formatFuel(t.instantFuelKmL, profile.fuelUnit)
+        tvClusterInstFuel.text = if (instFuelFormatted == "--") "--" else "$instFuelFormatted ${profile.fuelUnit.label}"
 
         // Top-edge peripheral shift / over-temp / low-voltage alert strip
         if (t.safetyAlert != lastAlertLevel) {
@@ -2369,11 +2399,15 @@ class BikeDashboardActivity : SurfaceActivity() {
             tvPerf0100.text = if (t.best0to100Sec > 0f) String.format(Locale.US, "%.1f s", t.best0to100Sec) else "-- s"
             tvPerf4080.text = if (t.best40to80Sec > 0f) String.format(Locale.US, "%.1f s", t.best40to80Sec) else "-- s"
             tvPerfElev.text = String.format(Locale.US, "%dm · %+.1f%%", t.elevGainM, t.slopePct)
-            val im = t.imu
-            tvPerfLean.text = String.format(
-                Locale.US, "%.0f° · %.0f°/%.0f° · %.1fG",
-                im.leanDeg, im.peakLeftDeg, im.peakRightDeg, im.longG
-            )
+            if (!settings.bikeLeanAngleEnabled) {
+                tvPerfLean.text = "OFF"
+            } else {
+                val im = t.imu
+                tvPerfLean.text = String.format(
+                    Locale.US, "%.0f° · %.0f°/%.0f° · %.1fG",
+                    im.leanDeg, im.peakLeftDeg, im.peakRightDeg, im.longG
+                )
+            }
         }
 
         if (activeTab == Tab.SETTINGS) {
