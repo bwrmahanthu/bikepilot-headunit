@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Deep obsidian background palette -->
+    <color name="bike_bg">#000000</color>
+    <color name="bike_bg_elevated">#06090F</color>
+    <color name="bike_nav_bg">#05070B</color>
+    <color name="bike_topbar_bg">#030508</color>
+    <color name="bike_card">#0A0E14</color>
+    <color name="bike_card_alt">#0E141D</color>
+    <color name="bike_card_stroke">#1A2230</color>
+    <color name="bike_card_stroke_bright">#263347</color>
+    <color name="bike_divider">#141C27</color>
+
+    <!-- Primary accents -->
+    <color name="bike_accent_cyan">#00E5FF</color>
+    <color name="bike_accent_cyan_soft">#3300E5FF</color>
+    <color name="bike_accent_cyan_dim">#1800E5FF</color>
+    <color name="bike_accent_blue">#38BDF8</color>
+    <color name="bike_accent_ice">#B8F2FF</color>
+
+    <!-- Semantic / tachometer zone colors -->
+    <color name="bike_amber">#FFB300</color>
+    <color name="bike_amber_soft">#33FFB300</color>
+    <color name="bike_orange">#FF6D00</color>
+    <color name="bike_redline">#FF2D55</color>
+    <color name="bike_redline_soft">#33FF2D55</color>
+    <color name="bike_connected_green">#22C55E</color>
+    <color name="bike_connected_green_soft">#2822C55E</color>
+    <color name="bike_temp_emerald">#10B981</color>
+    <color name="bike_purple">#A78BFA</color>
+
+    <!-- Text hierarchy -->
+    <color name="bike_text_primary">#FFFFFF</color>
+    <color name="bike_text_secondary">#CBD5E1</color>
+    <color name="bike_text_muted">#7C8B9E</color>
+    <color name="bike_text_subtle">#4E5C6E</color>
+
+    <!-- Controls & overlays -->
+    <color name="bike_btn_bg">#111824</color>
+    <color name="bike_btn_bg_pressed">#1C2636</color>
+    <color name="bike_btn_primary_bg">#00B8D4</color>
+    <color name="bike_btn_primary_pressed">#00E5FF</color>
+    <color name="bike_btn_danger_bg">#2A0E17</color>
+    <color name="bike_btn_danger_stroke">#FF2D55</color>
+    <color name="bike_overlay_scrim">#CC05080D</color>
+    <color name="bike_chip_overlay">#CC0D131D</color>
+    <color name="bike_track_dark">#151C28</color>
+</resources>

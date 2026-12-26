@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tabs -->
+    <string name="bike_tab_dashboard">DASHBOARD</string>
+    <string name="bike_tab_cluster">CLUSTER</string>
+    <string name="bike_tab_navigation">NAVIGATION</string>
+    <string name="bike_tab_telemetry">TELEMETRY</string>
+    <string name="bike_tab_media">MEDIA</string>
+    <string name="bike_tab_diagnostics">DIAGNOSTICS</string>
+    <string name="bike_tab_settings">SETTINGS</string>
+
+    <!-- Top Bar -->
+    <string name="bike_obd_prefix">OBD-II</string>
+    <string name="bike_aa_prefix">AA</string>
+    <string name="bike_status_connected">CONNECTED</string>
+    <string name="bike_status_demo">DEMO</string>
+    <string name="bike_status_connecting">CONNECTING</string>
+    <string name="bike_status_scanning">SCANNING</string>
+    <string name="bike_status_offline">OFFLINE</string>
+    <string name="bike_status_error">ERROR</string>
+    <string name="bike_status_standby">STANDBY</string>
+
+    <!-- Dashboard -->
+    <string name="bike_rpm_unit">RPM</string>
+    <string name="bike_rpm_x1000">RPM x1000</string>
+    <string name="bike_gear_label">GEAR:</string>
+    <string name="bike_speed_label">SPEED</string>
+    <string name="bike_engine_temp_label">ENGINE TEMP:</string>
+    <string name="bike_temp_cool">Cool</string>
+    <string name="bike_temp_normal">Normal</string>
+    <string name="bike_temp_hot">Hot</string>
+    <string name="bike_avg_fuel_label">AVG FUEL:</string>
+    <string name="bike_range_label">RANGE:</string>
+
+    <!-- AA Container Overlay -->
+    <string name="bike_aa_idle_title">Android Auto</string>
+    <string name="bike_aa_idle_subtitle">Connect your phone via Wi-Fi Direct, USB-OTG, or Self-Mode</string>
+    <string name="bike_aa_wireless">Wi-Fi Direct</string>
+    <string name="bike_aa_usb">USB-OTG</string>
+    <string name="bike_aa_self_mode">Self-Mode</string>
+    <string name="bike_aa_stop">Stop</string>
+    <string name="bike_aa_wifi_settings">Wi-Fi Settings</string>
+    <string name="bike_aa_app_settings">App Permissions</string>
+    <string name="bike_aa_location_permission_denied">Location permission required for Wi-Fi Direct</string>
+    <string name="bike_aa_disconnect">Disconnect</string>
+    <string name="bike_aa_back_to_split">Split View</string>
+    <string name="bike_aa_fit">Fit</string>
+    <string name="bike_aa_fill">Fill</string>
+    <string name="bike_aa_legacy_view">Full AA View</string>
+
+    <!-- Telemetry -->
+    <string name="bike_chart_rpm">ENGINE RPM</string>
+    <string name="bike_chart_speed">SPEED</string>
+    <string name="bike_chart_temp">COOLANT TEMP</string>
+    <string name="bike_chart_throttle">THROTTLE</string>
+    <string name="bike_stat_max_rpm">MAX RPM</string>
+    <string name="bike_stat_max_speed">MAX SPD</string>
+    <string name="bike_stat_peak_temp">PEAK TEMP</string>
+    <string name="bike_stat_trip">TRIP</string>
+    <string name="bike_stat_voltage">VOLT</string>
+    <string name="bike_stat_load">LOAD</string>
+    <string name="bike_stat_intake">INTAKE</string>
+    <string name="bike_stat_time">TIME</string>
+    <string name="bike_btn_reset_trip">Reset Trip</string>
+
+    <!-- Media -->
+    <string name="bike_media_no_track">No Active Media</string>
+    <string name="bike_media_waiting">Connect Android Auto or start music playback on your phone</string>
+    <string name="bike_media_playing">PLAYING</string>
+    <string name="bike_media_paused">PAUSED</string>
+    <string name="bike_media_volumes">AUDIO CHANNELS</string>
+    <string name="bike_vol_media">Media</string>
+    <string name="bike_vol_nav">Navigation</string>
+    <string name="bike_vol_system">System</string>
+    <string name="bike_btn_restart_audio">Restart AA Audio</string>
+
+    <!-- Diagnostics -->
+    <string name="bike_diag_mil_ok">NO FAULT CODES • ENGINE OK</string>
+    <string name="bike_diag_mil_on">CHECK ENGINE • FAULTS DETECTED</string>
+    <string name="bike_diag_read_dtcs">Read DTCs</string>
+    <string name="bike_diag_clear_dtcs">Clear DTCs</string>
+    <string name="bike_diag_demo_fault">Demo Fault</string>
+    <string name="bike_diag_dtc_header">TROUBLE CODES</string>
+    <string name="bike_diag_no_dtcs">No active or pending trouble codes reported.</string>
+    <string name="bike_diag_pids_header">LIVE OBD-II PIDs</string>
+    <string name="bike_diag_clear_confirm_title">Clear Trouble Codes?</string>
+    <string name="bike_diag_clear_confirm_msg">This sends Mode 04 to erase stored DTCs and reset the Check Engine light (MIL). Make sure the engine is off or idling safely.</string>
+    <string name="bike_cancel">Cancel</string>
+    <string name="bike_clear">Clear</string>
+    <string name="bike_pending">PENDING</string>
+    <string name="bike_confirmed">ACTIVE</string>
+
+    <!-- Settings -->
+    <string name="bike_settings_obd_title">OBD-II CONNECTION</string>
+    <string name="bike_settings_pick_bt">Pick BT Device</string>
+    <string name="bike_settings_connect">Connect</string>
+    <string name="bike_settings_disconnect">Disconnect</string>
+    <string name="bike_settings_demo_mode">Demo Simulation Mode</string>
+    <string name="bike_settings_auto_connect">Auto-Connect on Launch</string>
+    <string name="bike_settings_protocol">OBD-II Protocol</string>
+    <string name="bike_settings_no_device">No adapter selected</string>
+
+    <string name="bike_settings_aa_title">ANDROID AUTO</string>
+    <string name="bike_settings_open_full_settings">Advanced Projection Settings</string>
+
+    <string name="bike_settings_profile_title">VEHICLE PROFILE</string>
+    <string name="bike_settings_vehicle_name">Vehicle Name</string>
+    <string name="bike_settings_vehicle_type">Vehicle Type</string>
+    <string name="bike_settings_gears">Total Gears (4–7)</string>
+    <string name="bike_settings_prnd">Car Mode (P R N D Strip)</string>
+    <string name="bike_settings_top_rpm">Top RPM</string>
+    <string name="bike_settings_amber_rpm">Amber RPM</string>
+    <string name="bike_settings_redline_rpm">Redline RPM</string>
+    <string name="bike_settings_tank_l">Tank (L)</string>
+    <string name="bike_settings_base_fuel">Base km/L</string>
+    <string name="bike_settings_coolant_warn">Warn °C</string>
+    <string name="bike_settings_speed_unit">Speed Unit</string>
+    <string name="bike_settings_temp_unit">Temp Unit</string>
+    <string name="bike_settings_fuel_unit">Fuel Unit</string>
+    <string name="bike_settings_save">Save &amp; Apply</string>
+    <string name="bike_settings_reset">Reset Defaults</string>
+    <string name="bike_settings_saved">Vehicle profile saved</string>
+    <string name="bike_settings_reset_done">Profile reset to defaults</string>
+
+    <!-- Cluster Screen -->
+    <string name="bike_cluster_odometer">ODOMETER</string>
+    <string name="bike_cluster_trip1">TRIP 1</string>
+    <string name="bike_cluster_trip2">TRIP 2</string>
+    <string name="bike_cluster_battery">BATTERY</string>
+    <string name="bike_cluster_engine_temp">ENGINE TEMP</string>
+    <string name="bike_cluster_avg_fuel">AVG FUEL</string>
+    <string name="bike_cluster_edit_odo_title">Set Odometer</string>
+    <string name="bike_cluster_edit_odo_hint">Total distance</string>
+    <string name="bike_cluster_reset_trip1_title">Reset Trip 1?</string>
+    <string name="bike_cluster_reset_trip2_title">Reset Trip 2?</string>
+    <string name="bike_cluster_reset_trip_msg">This will reset this trip counter back to 0.0.</string>
+    <string name="bike_save">Save</string>
+    <string name="bike_reset">Reset</string>
+
+    <!-- BT Picker Dialog -->
+    <string name="bike_bt_dialog_title">Select ELM327 Adapter</string>
+    <string name="bike_bt_dialog_empty">No paired Bluetooth Classic devices found. Pair your ELM327 adapter in Android Bluetooth settings first.</string>
+    <string name="bike_bt_permission_denied">Bluetooth permission required to list paired OBD-II adapters.</string>
+    <string name="bike_bt_close">Close</string>
+</resources>

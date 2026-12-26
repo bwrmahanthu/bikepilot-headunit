@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bike_bg"
+    android:orientation="vertical"
+    android:paddingLeft="8dp"
+    android:paddingTop="6dp"
+    android:paddingRight="8dp"
+    android:paddingBottom="6dp">
+
+    <!-- 2x2 Sparkline Chart Grid -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <com.andrerinas.openheadunit.bike.ui.TelemetrySparklineView
+            android:id="@+id/chart_rpm"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginRight="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/bike_card_bg" />
+
+        <com.andrerinas.openheadunit.bike.ui.TelemetrySparklineView
+            android:id="@+id/chart_speed"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginLeft="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/bike_card_bg" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="1"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <com.andrerinas.openheadunit.bike.ui.TelemetrySparklineView
+            android:id="@+id/chart_temp"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginRight="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/bike_card_bg" />
+
+        <com.andrerinas.openheadunit.bike.ui.TelemetrySparklineView
+            android:id="@+id/chart_throttle"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginLeft="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/bike_card_bg" />
+    </LinearLayout>
+
+    <!-- Bottom Session Stats Row (48dp) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/bike_card_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="10dp"
+        android:paddingRight="8dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/bike_stat_max_rpm" android:textColor="@color/bike_text_muted" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_stat_max_rpm" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="0" android:textColor="@color/bike_text_primary" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/bike_stat_max_speed" android:textColor="@color/bike_text_muted" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_stat_max_speed" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="0 km/h" android:textColor="@color/bike_text_primary" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/bike_stat_peak_temp" android:textColor="@color/bike_text_muted" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_stat_peak_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="0°C" android:textColor="@color/bike_amber" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/bike_stat_trip" android:textColor="@color/bike_text_muted" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_stat_trip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="0.0 km" android:textColor="@color/bike_accent_cyan" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="0.85"
+            android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/bike_stat_voltage" android:textColor="@color/bike_text_muted" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_stat_voltage" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="0.0 V" android:textColor="@color/bike_connected_green" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="0.8"
+            android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/bike_stat_load" android:textColor="@color/bike_text_muted" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_stat_load" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="0%" android:textColor="@color/bike_text_primary" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="0.85"
+            android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/bike_stat_intake" android:textColor="@color/bike_text_muted" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_stat_intake" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="0°C" android:textColor="@color/bike_text_primary" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="0.95"
+            android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/bike_stat_time" android:textColor="@color/bike_text_muted" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_stat_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="00:00" android:textColor="@color/bike_text_primary" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/btn_reset_trip"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:background="@drawable/bike_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:text="@string/bike_btn_reset_trip"
+            android:textColor="@color/bike_accent_cyan"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

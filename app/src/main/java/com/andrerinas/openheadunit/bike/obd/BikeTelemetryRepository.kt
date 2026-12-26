@@ -1,0 +1,560 @@
+package com.andrerinas.openheadunit.bike.obd
+
+import android.content.Context
+import android.os.SystemClock
+import com.andrerinas.openheadunit.bike.model.BikeCalculations
+import com.andrerinas.openheadunit.bike.model.BikeTelemetry
+import com.andrerinas.openheadunit.bike.model.ObdConnectionState
+import com.andrerinas.openheadunit.bike.model.RawPidEntry
+import com.andrerinas.openheadunit.bike.model.VehicleProfile
+import com.andrerinas.openheadunit.utils.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/**
+ * Process-wide singleton repository driving live OBD-II or Demo Mode telemetry,
+ * vehicle profile persistence, trip/peak statistics, and 60-sample rolling sparkline buffers.
+ */
+class BikeTelemetryRepository(
+    private val context: Context,
+    private val settings: Settings,
+    private val clockMs: () -> Long = { SystemClock.elapsedRealtime() }
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val demoSource = DemoTelemetrySource()
+    private val bluetoothSource = Elm327BluetoothSource(context)
+
+    private val _profile = MutableStateFlow(VehicleProfile.fromSettings(settings))
+    val profile: StateFlow<VehicleProfile> = _profile.asStateFlow()
+
+    private var odometerKm = sanitizeKm(settings.bikeOdometerKm)
+    private var trip2DistanceKm = sanitizeKm(settings.bikeTrip2Km)
+    private var lastFlushedOdometerKm = odometerKm
+    private var lastFlushedTrip2Km = trip2DistanceKm
+    private var lastDistanceFlushMs = 0L
+
+    private val _telemetry = MutableStateFlow(
+        BikeTelemetry(
+            trip2DistanceKm = trip2DistanceKm,
+            odometerKm = odometerKm,
+            connectionState = ObdConnectionState.DISCONNECTED,
+            connectionMessage = "Idle"
+        )
+    )
+    val telemetry: StateFlow<BikeTelemetry> = _telemetry.asStateFlow()
+
+    private val rpmRing = FloatArray(HISTORY_SIZE)
+    private val speedRing = FloatArray(HISTORY_SIZE)
+    private val tempRing = FloatArray(HISTORY_SIZE)
+    private val throttleRing = FloatArray(HISTORY_SIZE)
+
+    private val _rpmHistory = MutableStateFlow(FloatArray(HISTORY_SIZE))
+    val rpmHistory: StateFlow<FloatArray> = _rpmHistory.asStateFlow()
+
+    private val _speedHistory = MutableStateFlow(FloatArray(HISTORY_SIZE))
+    val speedHistory: StateFlow<FloatArray> = _speedHistory.asStateFlow()
+
+    private val _tempHistory = MutableStateFlow(FloatArray(HISTORY_SIZE))
+    val tempHistory: StateFlow<FloatArray> = _tempHistory.asStateFlow()
+
+    private val _throttleHistory = MutableStateFlow(FloatArray(HISTORY_SIZE))
+    val throttleHistory: StateFlow<FloatArray> = _throttleHistory.asStateFlow()
+
+    private var demoJob: Job? = null
+    private var running = false
+    private var lastGear = 0
+    private var sessionStartMs = 0L
+    private var lastSampleMs = 0L
+    private var lastHistoryPushMs = 0L
+
+    private var tripDistanceKm = 0f
+    private var maxRpm = 0
+    private var maxSpeedKmh = 0
+    private var peakTempC = 0
+    private var fuelEmaKmL = 0f
+
+    private val stateLock = Any()
+
+    // Track last known raw PID entries by key so alternating ELM327 polls don't erase other rows.
+    private val rawPidMap = LinkedHashMap<String, RawPidEntry>()
+
+    /** Starts telemetry according to persisted settings (demo mode or auto-connect Bluetooth). */
+    fun start() {
+        if (running) return
+        running = true
+        if (sessionStartMs == 0L) sessionStartMs = nowMs()
+        when {
+            settings.obdDemoMode -> startDemoMode()
+            settings.obdAutoConnect && settings.obdDeviceAddress.isNotBlank() ->
+                connectBluetooth(settings.obdDeviceAddress, settings.obdDeviceName)
+            else -> _telemetry.value = _telemetry.value.copy(
+                connectionState = ObdConnectionState.DISCONNECTED,
+                connectionMessage = "Select OBD-II adapter or enable Demo Mode"
+            )
+        }
+    }
+
+    /** Stops polling and releases any active Bluetooth socket. */
+    fun stop() {
+        running = false
+        stopDemoLoop()
+        bluetoothSource.disconnect()
+        synchronized(stateLock) {
+            persistDistancesLocked(nowMs(), force = true)
+        }
+        _telemetry.value = _telemetry.value.copy(
+            connectionState = ObdConnectionState.DISCONNECTED,
+            connectionMessage = "Disconnected"
+        )
+    }
+
+    /** Enables smooth offline demo telemetry simulation. */
+    fun startDemoMode() {
+        running = true
+        settings.obdDemoMode = true
+        bluetoothSource.disconnect()
+        stopDemoLoop()
+        synchronized(stateLock) {
+            rawPidMap.clear()
+            if (sessionStartMs == 0L) sessionStartMs = nowMs()
+            lastSampleMs = nowMs()
+            lastHistoryPushMs = 0L
+        }
+
+        _telemetry.value = _telemetry.value.copy(
+            connectionState = ObdConnectionState.DEMO,
+            connectionMessage = "Demo Mode (Simulated)"
+        )
+
+        demoJob = scope.launch {
+            while (isActive) {
+                val now = nowMs()
+                val dtSec = synchronized(stateLock) {
+                    val dt = ((now - lastSampleMs).coerceIn(16L, 250L)) / 1000.0
+                    lastSampleMs = now
+                    dt
+                }
+                val currentProfile = _profile.value
+                val frame = demoSource.step(dtSec, currentProfile)
+                applyDemoFrame(frame, currentProfile, dtSec.toFloat(), now)
+                delay(DemoTelemetrySource.TICK_INTERVAL_MS)
+            }
+        }
+    }
+
+    /** Connects to a paired Bluetooth Classic ELM327 adapter. */
+    fun connectBluetooth(address: String, name: String) {
+        val cleanAddress = address.trim()
+        if (cleanAddress.isEmpty()) {
+            _telemetry.value = _telemetry.value.copy(
+                connectionState = ObdConnectionState.ERROR,
+                connectionMessage = "No Bluetooth device selected"
+            )
+            return
+        }
+        running = true
+        settings.obdDemoMode = false
+        settings.obdDeviceAddress = cleanAddress
+        if (name.isNotBlank()) settings.obdDeviceName = name.trim()
+
+        stopDemoLoop()
+        synchronized(stateLock) {
+            rawPidMap.clear()
+            if (sessionStartMs == 0L) sessionStartMs = nowMs()
+            lastSampleMs = nowMs()
+            lastHistoryPushMs = 0L
+        }
+
+        bluetoothSource.connectAndPoll(
+            scope = scope,
+            address = cleanAddress,
+            protocol = settings.obdProtocol,
+            onState = { state, msg ->
+                val label = if (state == ObdConnectionState.CONNECTED && name.isNotBlank()) {
+                    "Connected: $name"
+                } else {
+                    msg
+                }
+                _telemetry.value = _telemetry.value.copy(
+                    connectionState = state,
+                    connectionMessage = label
+                )
+            },
+            onSample = { sample ->
+                applyObdSample(sample, _profile.value, nowMs())
+            }
+        )
+    }
+
+    /** Disconnects Bluetooth or stops demo mode without changing saved settings. */
+    fun disconnect() {
+        running = false
+        stopDemoLoop()
+        bluetoothSource.disconnect()
+        synchronized(stateLock) {
+            persistDistancesLocked(nowMs(), force = true)
+        }
+        _telemetry.value = _telemetry.value.copy(
+            rpm = 0,
+            speedKmh = 0f,
+            gearNumber = 0,
+            gearLabel = BikeCalculations.gearLabel(0, _profile.value),
+            throttlePct = 0f,
+            connectionState = ObdConnectionState.DISCONNECTED,
+            connectionMessage = "Disconnected"
+        )
+    }
+
+    /** Reads stored and pending DTCs (returns simulated faults when in Demo Mode). */
+    fun readDtcs() {
+        scope.launch {
+            val state = _telemetry.value.connectionState
+            if (state == ObdConnectionState.DEMO) {
+                val faultOn = demoSource.demoFaultActive
+                val frame = demoSource.step(0.0, _profile.value)
+                _telemetry.value = _telemetry.value.copy(
+                    milOn = faultOn,
+                    dtcCodes = frame.dtcCodes,
+                    demoFaultActive = faultOn
+                )
+                return@launch
+            }
+            if (state == ObdConnectionState.CONNECTED) {
+                val dtcs = bluetoothSource.readDtcs()
+                _telemetry.value = _telemetry.value.copy(
+                    milOn = dtcs.isNotEmpty() || _telemetry.value.milOn,
+                    dtcCodes = dtcs
+                )
+            }
+        }
+    }
+
+    /** Clears stored/pending DTCs and resets MIL status. */
+    fun clearDtcs() {
+        scope.launch {
+            val state = _telemetry.value.connectionState
+            if (state == ObdConnectionState.DEMO) {
+                demoSource.setDemoFault(false)
+                _telemetry.value = _telemetry.value.copy(
+                    milOn = false,
+                    dtcCodes = emptyList(),
+                    demoFaultActive = false
+                )
+                return@launch
+            }
+            if (state == ObdConnectionState.CONNECTED) {
+                val ok = bluetoothSource.clearDtcs()
+                if (ok) {
+                    _telemetry.value = _telemetry.value.copy(
+                        milOn = false,
+                        dtcCodes = emptyList()
+                    )
+                }
+            }
+        }
+    }
+
+    /** Toggles simulated fault codes for testing the Diagnostics UI in Demo Mode. */
+    fun toggleDemoFault(enabled: Boolean) {
+        demoSource.setDemoFault(enabled)
+        _telemetry.value = _telemetry.value.copy(
+            demoFaultActive = enabled,
+            milOn = if (_telemetry.value.connectionState == ObdConnectionState.DEMO) enabled else _telemetry.value.milOn,
+            dtcCodes = if (!enabled && _telemetry.value.connectionState == ObdConnectionState.DEMO) emptyList() else _telemetry.value.dtcCodes
+        )
+        if (enabled && _telemetry.value.connectionState == ObdConnectionState.DEMO) {
+            readDtcs()
+        }
+    }
+
+    /** Resets Trip 1 distance, peak readings, and session timer. */
+    fun resetTrip() {
+        resetTrip1()
+    }
+
+    /** Resets Trip 1 distance, peak readings, and session timer. */
+    fun resetTrip1() {
+        synchronized(stateLock) {
+            tripDistanceKm = 0f
+            maxRpm = 0
+            maxSpeedKmh = 0
+            peakTempC = 0
+            fuelEmaKmL = 0f
+            val now = nowMs()
+            sessionStartMs = now
+            persistDistancesLocked(now, force = true)
+        }
+        _telemetry.value = _telemetry.value.copy(
+            tripDistanceKm = 0f,
+            maxRpm = 0,
+            maxSpeedKmh = 0,
+            peakTempC = 0,
+            sessionElapsedSec = 0L,
+            avgFuelKmL = 0f,
+            estimatedRangeKm = BikeCalculations.estimateRangeKm(
+                _profile.value.baselineKmL,
+                _profile.value.tankCapacityL,
+                0f
+            )
+        )
+    }
+
+    /** Resets persistent Trip 2 distance to 0 and saves immediately. */
+    fun resetTrip2() {
+        val odoSnapshot = synchronized(stateLock) {
+            trip2DistanceKm = 0f
+            lastFlushedTrip2Km = 0f
+            settings.bikeTrip2Km = 0f
+            persistDistancesLocked(nowMs(), force = true)
+            odometerKm
+        }
+        _telemetry.value = _telemetry.value.copy(
+            trip2DistanceKm = 0f,
+            odometerKm = odoSnapshot
+        )
+    }
+
+    /** Sets the persistent total odometer reading in km (clamped >= 0) and saves immediately. */
+    fun setOdometerKm(value: Float) {
+        val clean = sanitizeKm(value)
+        synchronized(stateLock) {
+            odometerKm = clean
+            lastFlushedOdometerKm = clean
+            settings.bikeOdometerKm = clean
+            lastDistanceFlushMs = nowMs()
+        }
+        _telemetry.value = _telemetry.value.copy(odometerKm = clean)
+    }
+
+    /** Saves and immediately applies an updated [VehicleProfile]. */
+    fun updateProfile(profile: VehicleProfile) {
+        val clean = profile.normalized()
+        clean.saveToSettings(settings)
+        _profile.value = clean
+        val cur = _telemetry.value
+        val (gear, tripKm) = synchronized(stateLock) {
+            val g = BikeCalculations.estimateGear(cur.rpm, cur.speedKmh, clean, lastGear)
+            lastGear = g
+            g to tripDistanceKm
+        }
+        val effectiveAvg = if (cur.avgFuelKmL > 0f) cur.avgFuelKmL else clean.baselineKmL
+        _telemetry.value = cur.copy(
+            gearNumber = gear,
+            gearLabel = BikeCalculations.gearLabel(gear, clean),
+            estimatedRangeKm = BikeCalculations.estimateRangeKm(effectiveAvg, clean.tankCapacityL, tripKm)
+        )
+    }
+
+    /** Resets the active [VehicleProfile] back to default motorcycle values. */
+    fun resetProfileDefaults() {
+        updateProfile(VehicleProfile())
+    }
+
+    /** Updates the persisted ELM327 AT protocol code (e.g. "0" = Auto, "6" = CAN 11/500). */
+    fun setObdProtocol(proto: String) {
+        settings.obdProtocol = proto.trim().ifEmpty { "0" }
+    }
+
+    private fun applyDemoFrame(frame: DemoFrame, profile: VehicleProfile, dtSec: Float, nowMs: Long) {
+        val instFuel = BikeCalculations.estimateFuelKmL(
+            speedKmh = frame.speedKmh,
+            mafGps = frame.mafGps,
+            throttlePct = frame.throttlePct,
+            baselineKmL = profile.baselineKmL
+        )
+        val snapshot = synchronized(stateLock) {
+            val deltaKm = (frame.speedKmh * (dtSec / 3600f)).coerceAtLeast(0f)
+            tripDistanceKm += deltaKm
+            trip2DistanceKm += deltaKm
+            odometerKm += deltaKm
+            maybePersistDistancesLocked(nowMs)
+            if (frame.rpm > maxRpm) maxRpm = frame.rpm
+            val speedInt = frame.speedKmh.roundToInt()
+            if (speedInt > maxSpeedKmh) maxSpeedKmh = speedInt
+            if (frame.coolantTempC > peakTempC) peakTempC = frame.coolantTempC
+
+            if (instFuel > 1f) {
+                fuelEmaKmL = if (fuelEmaKmL <= 0f) instFuel else fuelEmaKmL * 0.96f + instFuel * 0.04f
+            }
+            val avgFuel = if (fuelEmaKmL > 0f) fuelEmaKmL else profile.baselineKmL
+            val rangeKm = BikeCalculations.estimateRangeKm(avgFuel, profile.tankCapacityL, tripDistanceKm)
+            lastGear = frame.gear
+
+            pushHistoryIfDueLocked(nowMs, frame.rpm.toFloat(), frame.speedKmh, frame.coolantTempC.toFloat(), frame.throttlePct)
+
+            _telemetry.value.copy(
+                rpm = frame.rpm,
+                speedKmh = frame.speedKmh,
+                gearNumber = frame.gear,
+                gearLabel = BikeCalculations.gearLabel(frame.gear, profile),
+                coolantTempC = frame.coolantTempC,
+                avgFuelKmL = avgFuel,
+                instantFuelKmL = instFuel,
+                estimatedRangeKm = rangeKm,
+                throttlePct = frame.throttlePct,
+                batteryVoltageV = frame.batteryVoltageV,
+                engineLoadPct = frame.engineLoadPct,
+                intakeTempC = frame.intakeTempC,
+                mafGps = frame.mafGps,
+                tripDistanceKm = tripDistanceKm,
+                trip2DistanceKm = trip2DistanceKm,
+                odometerKm = odometerKm,
+                maxRpm = maxRpm,
+                maxSpeedKmh = maxSpeedKmh,
+                peakTempC = peakTempC,
+                sessionElapsedSec = ((nowMs - sessionStartMs).coerceAtLeast(0L)) / 1000L,
+                connectionState = ObdConnectionState.DEMO,
+                milOn = frame.milOn,
+                supportedPids = frame.supportedPids,
+                rawPids = frame.rawPids,
+                dtcCodes = frame.dtcCodes,
+                demoFaultActive = frame.demoFaultActive
+            )
+        }
+        _telemetry.value = snapshot
+    }
+
+    private fun applyObdSample(sample: ObdRawSample, profile: VehicleProfile, nowMs: Long) {
+        val snapshot = synchronized(stateLock) {
+            val dtSec = ((nowMs - lastSampleMs).coerceIn(16L, 2000L)) / 1000f
+            lastSampleMs = nowMs
+
+            val cur = _telemetry.value
+            val rpm = sample.rpm ?: cur.rpm
+            val speedKmh = sample.speedKmh?.toFloat() ?: cur.speedKmh
+            val coolant = sample.coolantTempC ?: cur.coolantTempC
+            val throttle = sample.throttlePct ?: cur.throttlePct
+            val load = sample.engineLoadPct ?: cur.engineLoadPct
+            val intake = sample.intakeTempC ?: cur.intakeTempC
+            val maf = sample.mafGps ?: cur.mafGps
+            val voltage = sample.batteryVoltageV ?: cur.batteryVoltageV
+            val mil = sample.milOn ?: cur.milOn
+
+            val deltaKm = (speedKmh * (dtSec / 3600f)).coerceAtLeast(0f)
+            tripDistanceKm += deltaKm
+            trip2DistanceKm += deltaKm
+            odometerKm += deltaKm
+            maybePersistDistancesLocked(nowMs)
+            if (rpm > maxRpm) maxRpm = rpm
+            val speedInt = speedKmh.roundToInt()
+            if (speedInt > maxSpeedKmh) maxSpeedKmh = speedInt
+            if (coolant > peakTempC) peakTempC = coolant
+
+            val gear = BikeCalculations.estimateGear(rpm, speedKmh, profile, lastGear)
+            lastGear = gear
+
+            val instFuel = BikeCalculations.estimateFuelKmL(speedKmh, maf, throttle, profile.baselineKmL)
+            if (instFuel > 1f) {
+                fuelEmaKmL = if (fuelEmaKmL <= 0f) instFuel else fuelEmaKmL * 0.94f + instFuel * 0.06f
+            }
+            val avgFuel = if (fuelEmaKmL > 0f) fuelEmaKmL else profile.baselineKmL
+            val rangeKm = BikeCalculations.estimateRangeKm(avgFuel, profile.tankCapacityL, tripDistanceKm)
+
+            for (entry in sample.rawPids) {
+                rawPidMap[entry.pid] = entry
+            }
+
+            pushHistoryIfDueLocked(nowMs, rpm.toFloat(), speedKmh, coolant.toFloat(), throttle)
+
+            cur.copy(
+                rpm = rpm,
+                speedKmh = speedKmh,
+                gearNumber = gear,
+                gearLabel = BikeCalculations.gearLabel(gear, profile),
+                coolantTempC = coolant,
+                avgFuelKmL = avgFuel,
+                instantFuelKmL = instFuel,
+                estimatedRangeKm = rangeKm,
+                throttlePct = throttle,
+                batteryVoltageV = voltage,
+                engineLoadPct = load,
+                intakeTempC = intake,
+                mafGps = maf,
+                tripDistanceKm = tripDistanceKm,
+                trip2DistanceKm = trip2DistanceKm,
+                odometerKm = odometerKm,
+                maxRpm = maxRpm,
+                maxSpeedKmh = maxSpeedKmh,
+                peakTempC = peakTempC,
+                sessionElapsedSec = ((nowMs - sessionStartMs).coerceAtLeast(0L)) / 1000L,
+                milOn = mil,
+                supportedPids = sample.supportedPids ?: cur.supportedPids,
+                rawPids = rawPidMap.values.toList()
+            )
+        }
+        _telemetry.value = snapshot
+    }
+
+    private fun pushHistoryIfDueLocked(nowMs: Long, rpm: Float, speed: Float, temp: Float, throttle: Float) {
+        if (lastHistoryPushMs != 0L && nowMs - lastHistoryPushMs < HISTORY_INTERVAL_MS) return
+        lastHistoryPushMs = nowMs
+
+        shiftAppend(rpmRing, rpm)
+        shiftAppend(speedRing, speed)
+        shiftAppend(tempRing, temp)
+        shiftAppend(throttleRing, throttle)
+
+        _rpmHistory.value = rpmRing.copyOf()
+        _speedHistory.value = speedRing.copyOf()
+        _tempHistory.value = tempRing.copyOf()
+        _throttleHistory.value = throttleRing.copyOf()
+    }
+
+    private fun shiftAppend(ring: FloatArray, value: Float) {
+        System.arraycopy(ring, 1, ring, 0, ring.size - 1)
+        ring[ring.size - 1] = value
+    }
+
+    private fun maybePersistDistancesLocked(nowMs: Long) {
+        if (lastDistanceFlushMs == 0L) {
+            lastDistanceFlushMs = nowMs
+            return
+        }
+        val odoDelta = odometerKm - lastFlushedOdometerKm
+        val trip2Delta = trip2DistanceKm - lastFlushedTrip2Km
+        val distanceDue = odoDelta >= DISTANCE_FLUSH_KM || trip2Delta >= DISTANCE_FLUSH_KM
+        val timeDue = (nowMs - lastDistanceFlushMs) >= DISTANCE_FLUSH_INTERVAL_MS &&
+            (odometerKm != lastFlushedOdometerKm || trip2DistanceKm != lastFlushedTrip2Km)
+        if (distanceDue || timeDue) {
+            persistDistancesLocked(nowMs, force = true)
+        }
+    }
+
+    private fun persistDistancesLocked(nowMs: Long, force: Boolean = false) {
+        if (force || odometerKm != lastFlushedOdometerKm) {
+            settings.bikeOdometerKm = odometerKm
+            lastFlushedOdometerKm = odometerKm
+        }
+        if (force || trip2DistanceKm != lastFlushedTrip2Km) {
+            settings.bikeTrip2Km = trip2DistanceKm
+            lastFlushedTrip2Km = trip2DistanceKm
+        }
+        lastDistanceFlushMs = nowMs
+    }
+
+    private fun sanitizeKm(value: Float): Float =
+        if (value.isFinite() && value > 0f) value else 0f
+
+    private fun stopDemoLoop() {
+        demoJob?.cancel()
+        demoJob = null
+    }
+
+    private fun nowMs(): Long = clockMs()
+
+    companion object {
+        const val HISTORY_SIZE = 60
+        private const val HISTORY_INTERVAL_MS = 250L // ~15 seconds of 60-sample sparkline history
+        private const val DISTANCE_FLUSH_KM = 0.5f
+        private const val DISTANCE_FLUSH_INTERVAL_MS = 30_000L
+    }
+}

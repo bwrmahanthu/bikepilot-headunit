@@ -1,0 +1,838 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/bike_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bike_bg"
+    android:keepScreenOn="true"
+    android:orientation="vertical">
+
+    <!-- Minimal Top Status Bar (30dp) -->
+    <LinearLayout
+        android:id="@+id/bike_top_bar"
+        android:layout_width="match_parent"
+        android:layout_height="30dp"
+        android:background="@color/bike_topbar_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="10dp"
+        android:paddingRight="10dp">
+
+        <!-- Left: Clock + Vehicle Name Pill -->
+        <TextView
+            android:id="@+id/tv_top_clock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
+            android:text="09:42"
+            android:textColor="@color/bike_text_primary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_top_vehicle"
+            android:layout_width="wrap_content"
+            android:layout_height="20dp"
+            android:layout_marginLeft="8dp"
+            android:background="@drawable/bike_pill_bg"
+            android:ellipsize="end"
+            android:gravity="center_vertical"
+            android:maxLines="1"
+            android:maxWidth="130dp"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:text="My Bike"
+            android:textColor="@color/bike_text_secondary"
+            android:textSize="9.5sp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <!-- Center: OBD-II Pill + AA Pill -->
+        <LinearLayout
+            android:id="@+id/pill_obd_status"
+            android:layout_width="wrap_content"
+            android:layout_height="20dp"
+            android:background="@drawable/bike_pill_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp">
+
+            <View
+                android:id="@+id/dot_obd_status"
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:background="@drawable/bike_status_dot_amber" />
+
+            <TextView
+                android:id="@+id/tv_obd_status_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="5dp"
+                android:maxLines="1"
+                android:text="OBD-II • DEMO"
+                android:textColor="@color/bike_text_primary"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/pill_aa_status"
+            android:layout_width="wrap_content"
+            android:layout_height="20dp"
+            android:layout_marginLeft="8dp"
+            android:background="@drawable/bike_pill_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp">
+
+            <View
+                android:id="@+id/dot_aa_status"
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:background="@drawable/bike_status_dot_gray" />
+
+            <TextView
+                android:id="@+id/tv_aa_status_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="5dp"
+                android:maxLines="1"
+                android:text="AA • STANDBY"
+                android:textColor="@color/bike_text_secondary"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <!-- Right: Phone Battery % -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="20dp"
+            android:background="@drawable/bike_pill_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="7dp"
+            android:paddingRight="7dp">
+
+            <ImageView
+                android:layout_width="13dp"
+                android:layout_height="13dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/bike_ic_battery"
+                app:tint="@color/bike_connected_green" />
+
+            <TextView
+                android:id="@+id/tv_top_battery"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="4dp"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:text="--%"
+                android:textColor="@color/bike_text_primary"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <View
+        android:id="@+id/bike_top_bar_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/bike_divider" />
+
+    <!-- Main Content Stack (284dp at 800x360dp) -->
+    <FrameLayout
+        android:id="@+id/bike_content_area"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/bike_bg">
+
+        <!-- Tab 0: DASHBOARD (left half cluster; right half is occupied by persistent aa_host_container) -->
+        <include
+            android:id="@+id/view_tab_dashboard"
+            layout="@layout/view_bike_dashboard"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- Tab 1: CLUSTER (minimalist fullscreen moto gauge cluster) -->
+        <include
+            android:id="@+id/view_tab_cluster"
+            layout="@layout/view_bike_cluster"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <!-- Tab 2: TELEMETRY -->
+        <include
+            android:id="@+id/view_tab_telemetry"
+            layout="@layout/view_bike_telemetry"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <!-- Tab 3: MEDIA -->
+        <include
+            android:id="@+id/view_tab_media"
+            layout="@layout/view_bike_media"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <!-- Tab 4: DIAGNOSTICS -->
+        <include
+            android:id="@+id/view_tab_diagnostics"
+            layout="@layout/view_bike_diagnostics"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <!-- Tab 5: SETTINGS -->
+        <include
+            android:id="@+id/view_tab_settings"
+            layout="@layout/view_bike_settings"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <!-- Single Persistent AA Projection Host Container (NEVER destroyed/re-parented across tabs) -->
+        <FrameLayout
+            android:id="@+id/aa_host_container"
+            android:layout_width="405dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginTop="6dp"
+            android:layout_marginRight="8dp"
+            android:layout_marginBottom="6dp"
+            android:background="@color/bike_bg">
+
+            <!-- EmbeddedProjectionController mounts ONE persistent TextureProjectionView + EmbeddedTouchOverlayView here -->
+            <FrameLayout
+                android:id="@+id/aa_projection_mount"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <!-- Idle / Disconnected quick-connect overlay -->
+            <LinearLayout
+                android:id="@+id/aa_idle_overlay"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bike_aa_container_bg"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <ImageView
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:alpha="0.88"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_navigation"
+                    app:tint="@color/bike_accent_cyan" />
+
+                <TextView
+                    android:id="@+id/tv_aa_idle_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/bike_aa_idle_title"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_aa_idle_subtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center"
+                    android:maxLines="3"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
+                    android:text="@string/bike_aa_idle_subtitle"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="10.5sp" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:id="@+id/btn_aa_quick_wireless"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bike_btn_primary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingLeft="11dp"
+                        android:paddingRight="11dp">
+
+                        <ImageView
+                            android:layout_width="14dp"
+                            android:layout_height="14dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/bike_ic_wifi"
+                            app:tint="#001219" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginLeft="5dp"
+                            android:maxLines="1"
+                            android:text="@string/bike_aa_wireless"
+                            android:textColor="#001219"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/btn_aa_quick_usb"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginLeft="6dp"
+                        android:background="@drawable/bike_btn_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingLeft="10dp"
+                        android:paddingRight="10dp">
+
+                        <ImageView
+                            android:layout_width="14dp"
+                            android:layout_height="14dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/bike_ic_usb"
+                            app:tint="@color/bike_text_primary" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginLeft="5dp"
+                            android:maxLines="1"
+                            android:text="@string/bike_aa_usb"
+                            android:textColor="@color/bike_text_primary"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/btn_aa_quick_self"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginLeft="6dp"
+                        android:background="@drawable/bike_btn_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingLeft="10dp"
+                        android:paddingRight="10dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:text="@string/bike_aa_self_mode"
+                            android:textColor="@color/bike_text_primary"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Contextual recovery/control row (Stop, Wi-Fi Settings, App Permissions) -->
+                <LinearLayout
+                    android:id="@+id/aa_action_extra_row"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/btn_aa_stop"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:background="@drawable/bike_btn_danger"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingLeft="12dp"
+                        android:paddingRight="12dp"
+                        android:text="@string/bike_aa_stop"
+                        android:textColor="@color/bike_redline"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/btn_aa_open_wifi_settings"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:layout_marginLeft="6dp"
+                        android:background="@drawable/bike_btn_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingLeft="12dp"
+                        android:paddingRight="12dp"
+                        android:text="@string/bike_aa_wifi_settings"
+                        android:textColor="@color/bike_accent_cyan"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/btn_aa_open_app_settings"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:layout_marginLeft="6dp"
+                        android:background="@drawable/bike_btn_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingLeft="12dp"
+                        android:paddingRight="12dp"
+                        android:text="@string/bike_aa_app_settings"
+                        android:textColor="@color/bike_amber"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Translucent top-left action chips (shown only in fullscreen NAVIGATION tab) -->
+            <LinearLayout
+                android:id="@+id/aa_nav_chips_row"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginLeft="8dp"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/chip_back_to_split"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bike_chip_bg"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingLeft="10dp"
+                    android:paddingRight="10dp">
+
+                    <ImageView
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/bike_ic_split"
+                        app:tint="@color/bike_accent_cyan" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="5dp"
+                        android:maxLines="1"
+                        android:text="@string/bike_aa_back_to_split"
+                        android:textColor="@color/bike_text_primary"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/chip_aa_fit_mode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginLeft="6dp"
+                    android:background="@drawable/bike_chip_bg"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingLeft="11dp"
+                    android:paddingRight="11dp"
+                    android:text="@string/bike_aa_fit"
+                    android:textColor="@color/bike_accent_cyan"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Sleek rounded outer border overlay (split mode) -->
+            <View
+                android:id="@+id/aa_border_overlay"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bike_aa_border_overlay"
+                android:clickable="false"
+                android:focusable="false" />
+        </FrameLayout>
+    </FrameLayout>
+
+    <View
+        android:id="@+id/bike_bottom_nav_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/bike_divider" />
+
+    <!-- Bottom Navigation Bar (46dp, 7 evenly spaced tabs) -->
+    <LinearLayout
+        android:id="@+id/bike_bottom_nav"
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:background="@color/bike_nav_bg"
+        android:orientation="horizontal">
+
+        <!-- Tab 0: DASHBOARD -->
+        <FrameLayout
+            android:id="@+id/tab_dashboard"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bike_tab_active_bg"
+            android:clickable="true"
+            android:focusable="true">
+
+            <View
+                android:id="@+id/tab_ind_dashboard"
+                android:layout_width="match_parent"
+                android:layout_height="2.5dp"
+                android:layout_gravity="top"
+                android:background="@drawable/bike_tab_indicator_bar" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="2dp"
+                android:paddingRight="2dp">
+
+                <ImageView
+                    android:id="@+id/tab_icon_dashboard"
+                    android:layout_width="15.5dp"
+                    android:layout_height="15.5dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_dashboard"
+                    app:tint="@color/bike_accent_cyan" />
+
+                <TextView
+                    android:id="@+id/tab_label_dashboard"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:maxLines="1"
+                    android:text="@string/bike_tab_dashboard"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Tab 1: CLUSTER -->
+        <FrameLayout
+            android:id="@+id/tab_cluster"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bike_tab_inactive_bg"
+            android:clickable="true"
+            android:focusable="true">
+
+            <View
+                android:id="@+id/tab_ind_cluster"
+                android:layout_width="match_parent"
+                android:layout_height="2.5dp"
+                android:layout_gravity="top"
+                android:background="@drawable/bike_tab_indicator_bar"
+                android:visibility="invisible" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="2dp"
+                android:paddingRight="2dp">
+
+                <ImageView
+                    android:id="@+id/tab_icon_cluster"
+                    android:layout_width="15.5dp"
+                    android:layout_height="15.5dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_cluster"
+                    app:tint="@color/bike_text_muted" />
+
+                <TextView
+                    android:id="@+id/tab_label_cluster"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:maxLines="1"
+                    android:text="@string/bike_tab_cluster"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Tab 2: NAVIGATION -->
+        <FrameLayout
+            android:id="@+id/tab_navigation"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bike_tab_inactive_bg"
+            android:clickable="true"
+            android:focusable="true">
+
+            <View
+                android:id="@+id/tab_ind_navigation"
+                android:layout_width="match_parent"
+                android:layout_height="2.5dp"
+                android:layout_gravity="top"
+                android:background="@drawable/bike_tab_indicator_bar"
+                android:visibility="invisible" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="2dp"
+                android:paddingRight="2dp">
+
+                <ImageView
+                    android:id="@+id/tab_icon_navigation"
+                    android:layout_width="15.5dp"
+                    android:layout_height="15.5dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_navigation"
+                    app:tint="@color/bike_text_muted" />
+
+                <TextView
+                    android:id="@+id/tab_label_navigation"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:maxLines="1"
+                    android:text="@string/bike_tab_navigation"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Tab 3: TELEMETRY -->
+        <FrameLayout
+            android:id="@+id/tab_telemetry"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bike_tab_inactive_bg"
+            android:clickable="true"
+            android:focusable="true">
+
+            <View
+                android:id="@+id/tab_ind_telemetry"
+                android:layout_width="match_parent"
+                android:layout_height="2.5dp"
+                android:layout_gravity="top"
+                android:background="@drawable/bike_tab_indicator_bar"
+                android:visibility="invisible" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="2dp"
+                android:paddingRight="2dp">
+
+                <ImageView
+                    android:id="@+id/tab_icon_telemetry"
+                    android:layout_width="15.5dp"
+                    android:layout_height="15.5dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_telemetry"
+                    app:tint="@color/bike_text_muted" />
+
+                <TextView
+                    android:id="@+id/tab_label_telemetry"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:maxLines="1"
+                    android:text="@string/bike_tab_telemetry"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Tab 4: MEDIA -->
+        <FrameLayout
+            android:id="@+id/tab_media"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bike_tab_inactive_bg"
+            android:clickable="true"
+            android:focusable="true">
+
+            <View
+                android:id="@+id/tab_ind_media"
+                android:layout_width="match_parent"
+                android:layout_height="2.5dp"
+                android:layout_gravity="top"
+                android:background="@drawable/bike_tab_indicator_bar"
+                android:visibility="invisible" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="2dp"
+                android:paddingRight="2dp">
+
+                <ImageView
+                    android:id="@+id/tab_icon_media"
+                    android:layout_width="15.5dp"
+                    android:layout_height="15.5dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_media"
+                    app:tint="@color/bike_text_muted" />
+
+                <TextView
+                    android:id="@+id/tab_label_media"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:maxLines="1"
+                    android:text="@string/bike_tab_media"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Tab 5: DIAGNOSTICS -->
+        <FrameLayout
+            android:id="@+id/tab_diagnostics"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bike_tab_inactive_bg"
+            android:clickable="true"
+            android:focusable="true">
+
+            <View
+                android:id="@+id/tab_ind_diagnostics"
+                android:layout_width="match_parent"
+                android:layout_height="2.5dp"
+                android:layout_gravity="top"
+                android:background="@drawable/bike_tab_indicator_bar"
+                android:visibility="invisible" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="2dp"
+                android:paddingRight="2dp">
+
+                <ImageView
+                    android:id="@+id/tab_icon_diagnostics"
+                    android:layout_width="15.5dp"
+                    android:layout_height="15.5dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_diagnostics"
+                    app:tint="@color/bike_text_muted" />
+
+                <TextView
+                    android:id="@+id/tab_label_diagnostics"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:maxLines="1"
+                    android:text="@string/bike_tab_diagnostics"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Tab 6: SETTINGS -->
+        <FrameLayout
+            android:id="@+id/tab_settings"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bike_tab_inactive_bg"
+            android:clickable="true"
+            android:focusable="true">
+
+            <View
+                android:id="@+id/tab_ind_settings"
+                android:layout_width="match_parent"
+                android:layout_height="2.5dp"
+                android:layout_gravity="top"
+                android:background="@drawable/bike_tab_indicator_bar"
+                android:visibility="invisible" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="2dp"
+                android:paddingRight="2dp">
+
+                <ImageView
+                    android:id="@+id/tab_icon_settings"
+                    android:layout_width="15.5dp"
+                    android:layout_height="15.5dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_settings"
+                    app:tint="@color/bike_text_muted" />
+
+                <TextView
+                    android:id="@+id/tab_label_settings"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:maxLines="1"
+                    android:text="@string/bike_tab_settings"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bike_bg"
+    android:baselineAligned="false"
+    android:orientation="horizontal"
+    android:padding="10dp">
+
+    <!-- Left Card: Now Playing + Glove-friendly transport buttons -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginRight="6dp"
+        android:layout_weight="1.15"
+        android:background="@drawable/bike_card_gear_bg"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:padding="18dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:background="@drawable/bike_btn_icon_circle">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_media"
+                    app:tint="@color/bike_accent_cyan" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="14dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tv_media_state"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/bike_media_paused"
+                    android:textColor="@color/bike_accent_cyan"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_media_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:text="@string/bike_media_no_track"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_media_artist"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:text="@string/bike_media_waiting"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/tv_media_album"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/bike_text_subtle"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Glove-friendly Controls -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/btn_media_prev"
+                android:layout_width="62dp"
+                android:layout_height="62dp"
+                android:background="@drawable/bike_btn_icon_circle"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_prev"
+                    app:tint="@color/bike_text_primary" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/btn_media_play_pause"
+                android:layout_width="76dp"
+                android:layout_height="76dp"
+                android:layout_marginLeft="24dp"
+                android:layout_marginRight="24dp"
+                android:background="@drawable/bike_btn_primary_circle"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/iv_media_play_pause"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_play"
+                    app:tint="#001219" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/btn_media_next"
+                android:layout_width="62dp"
+                android:layout_height="62dp"
+                android:background="@drawable/bike_btn_icon_circle"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_next"
+                    app:tint="@color/bike_text_primary" />
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Right Card: Per-Channel Audio Volumes + Restart AA Audio -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginLeft="6dp"
+        android:layout_weight="0.85"
+        android:background="@drawable/bike_card_bg"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/bike_media_volumes"
+            android:textColor="@color/bike_accent_cyan"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+
+        <!-- Media Volume -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/bike_vol_media" android:textColor="@color/bike_text_secondary" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_vol_media_pct" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="100%" android:textColor="@color/bike_text_primary" android:textSize="11sp" android:textStyle="bold" />
+        </LinearLayout>
+        <SeekBar
+            android:id="@+id/seek_vol_media"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:max="100"
+            android:maxHeight="6dp"
+            android:minHeight="6dp"
+            android:progress="100"
+            android:progressDrawable="@drawable/bike_seekbar_progress"
+            android:splitTrack="false"
+            android:thumb="@drawable/bike_seekbar_thumb" />
+
+        <!-- Navigation Volume -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/bike_vol_nav" android:textColor="@color/bike_text_secondary" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_vol_nav_pct" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="100%" android:textColor="@color/bike_text_primary" android:textSize="11sp" android:textStyle="bold" />
+        </LinearLayout>
+        <SeekBar
+            android:id="@+id/seek_vol_nav"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:max="100"
+            android:maxHeight="6dp"
+            android:minHeight="6dp"
+            android:progress="100"
+            android:progressDrawable="@drawable/bike_seekbar_progress"
+            android:splitTrack="false"
+            android:thumb="@drawable/bike_seekbar_thumb" />
+
+        <!-- System Volume -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/bike_vol_system" android:textColor="@color/bike_text_secondary" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tv_vol_system_pct" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:text="100%" android:textColor="@color/bike_text_primary" android:textSize="11sp" android:textStyle="bold" />
+        </LinearLayout>
+        <SeekBar
+            android:id="@+id/seek_vol_system"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:max="100"
+            android:maxHeight="6dp"
+            android:minHeight="6dp"
+            android:progress="100"
+            android:progressDrawable="@drawable/bike_seekbar_progress"
+            android:splitTrack="false"
+            android:thumb="@drawable/bike_seekbar_thumb" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/btn_restart_aa_audio"
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:background="@drawable/bike_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="@string/bike_btn_restart_audio"
+            android:textColor="@color/bike_accent_cyan"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,98 @@
+package com.andrerinas.openheadunit.bike
+
+import com.andrerinas.openheadunit.bike.model.BikeCalculations
+import com.andrerinas.openheadunit.bike.model.FuelUnit
+import com.andrerinas.openheadunit.bike.model.SpeedUnit
+import com.andrerinas.openheadunit.bike.model.TempUnit
+import com.andrerinas.openheadunit.bike.model.VehicleProfile
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BikeCalculationsTest {
+
+    @Test
+    fun defaultGearRatiosAreDescendingAndMatchCount() {
+        val six = BikeCalculations.defaultGearRatios(6)
+        assertEquals(6, six.size)
+        for (i in 0 until six.lastIndex) {
+            assertTrue("Expected ratio[$i] > ratio[${i + 1}]", six[i] > six[i + 1])
+        }
+
+        assertEquals(5, BikeCalculations.defaultGearRatios(5).size)
+        assertEquals(4, BikeCalculations.defaultGearRatios(4).size)
+    }
+
+    @Test
+    fun estimateGearMatchesRatiosAndAppliesHysteresis() {
+        val profile = VehicleProfile(totalGears = 6)
+
+        // Stopped / very slow -> Neutral
+        assertEquals(0, BikeCalculations.estimateGear(1350, 0f, profile, previousGear = 0))
+        assertEquals(0, BikeCalculations.estimateGear(1400, 2f, profile, previousGear = 1))
+
+        // Exact matches for 1st (180), 3rd (95), 6th (55)
+        assertEquals(1, BikeCalculations.estimateGear(5400, 30f, profile, previousGear = 0))
+        assertEquals(3, BikeCalculations.estimateGear(5700, 60f, profile, previousGear = 2))
+        assertEquals(6, BikeCalculations.estimateGear(5500, 100f, profile, previousGear = 5))
+
+        // Boundary ratio between 2nd (125) and 3rd (95) -> hysteresis holds previousGear
+        val boundaryRpm = (50f * 108f).toInt() // slightly closer to 3rd, within hysteresis band of 2nd
+        assertEquals(2, BikeCalculations.estimateGear(boundaryRpm, 50f, profile, previousGear = 2))
+        assertEquals(3, BikeCalculations.estimateGear(boundaryRpm, 50f, profile, previousGear = 3))
+    }
+
+    @Test
+    fun gearLabelsRespectMotorcycleVsPrnd() {
+        val bike = VehicleProfile(totalGears = 6, hasPrnd = false)
+        assertEquals("N", BikeCalculations.gearLabel(0, bike))
+        assertEquals("1", BikeCalculations.gearLabel(1, bike))
+        assertEquals("6", BikeCalculations.gearLabel(6, bike))
+
+        val car = VehicleProfile(totalGears = 6, hasPrnd = true)
+        assertEquals("P", BikeCalculations.gearLabel(-2, car))
+        assertEquals("R", BikeCalculations.gearLabel(-1, car))
+        assertEquals("N", BikeCalculations.gearLabel(0, car))
+        assertEquals("D", BikeCalculations.gearLabel(3, car))
+    }
+
+    @Test
+    fun fuelAndRangeCalculationsProduceRealisticValues() {
+        // Stationary returns 0 instant economy
+        assertEquals(0f, BikeCalculations.estimateFuelKmL(0f, 2f, 2f, 28f), 0.001f)
+
+        // MAF-based calculation
+        val mafKmL = BikeCalculations.estimateFuelKmL(speedKmh = 90f, mafGps = 10f, throttlePct = 30f, baselineKmL = 28f)
+        assertTrue("Expected realistic km/L from MAF, got $mafKmL", mafKmL in 20f..36f)
+
+        // Throttle-based fallback (mafGps = 0)
+        val cruiseKmL = BikeCalculations.estimateFuelKmL(speedKmh = 80f, mafGps = 0f, throttlePct = 20f, baselineKmL = 28f)
+        val wotKmL = BikeCalculations.estimateFuelKmL(speedKmh = 80f, mafGps = 0f, throttlePct = 95f, baselineKmL = 28f)
+        assertTrue(cruiseKmL > wotKmL)
+
+        // Range estimation
+        assertEquals(420, BikeCalculations.estimateRangeKm(28f, 15f, 0f))
+        assertEquals(320, BikeCalculations.estimateRangeKm(28f, 15f, 100f))
+        assertEquals(0, BikeCalculations.estimateRangeKm(28f, 15f, 999f))
+    }
+
+    @Test
+    fun unitConversionsAndFormatting() {
+        assertEquals("100", BikeCalculations.formatSpeed(100f, SpeedUnit.KMH))
+        assertEquals("62", BikeCalculations.formatSpeed(100f, SpeedUnit.MPH))
+
+        assertEquals("100°C", BikeCalculations.formatTemp(100, TempUnit.C))
+        assertEquals("212°F", BikeCalculations.formatTemp(100, TempUnit.F))
+
+        assertEquals("25.0", BikeCalculations.formatFuel(25f, FuelUnit.KM_L))
+        assertEquals("4.0", BikeCalculations.formatFuel(25f, FuelUnit.L_100KM))
+        assertEquals("58.8", BikeCalculations.formatFuel(25f, FuelUnit.MPG))
+        assertEquals("--", BikeCalculations.formatFuel(0f, FuelUnit.KM_L))
+
+        assertEquals("km/h", BikeCalculations.speedUnitLabel(SpeedUnit.KMH))
+        assertEquals("mph", BikeCalculations.speedUnitLabel(SpeedUnit.MPH))
+        assertEquals("°C", BikeCalculations.tempUnitLabel(TempUnit.C))
+        assertEquals("°F", BikeCalculations.tempUnitLabel(TempUnit.F))
+        assertEquals("L/100km", BikeCalculations.fuelUnitLabel(FuelUnit.L_100KM))
+    }
+}
