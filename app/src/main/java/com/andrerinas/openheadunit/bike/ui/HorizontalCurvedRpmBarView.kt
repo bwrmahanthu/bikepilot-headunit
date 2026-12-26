@@ -11,27 +11,26 @@ import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
 import androidx.core.view.ViewCompat
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Fluid 60 FPS motorsport-style sweeping horizontal segmented RPM bar for the DASHBOARD tab.
+ * Fluid 60 FPS superbike chamfered-elbow continuous dual-lane tachometer for the DASHBOARD card.
  *
- * Sweeps smoothly upward on the left (`0 -> knee`) into a straight horizontal bar (`knee -> top`).
- * Performance guarantees for low-RAM devices (Realme C20 / PowerVR GE8320):
- * - Static unlit segments, amber/redline track tints, scale numerals, and "RPM x1000" are
- *   pre-rendered into a single offscreen [Bitmap] in [onSizeChanged] (rebuilt only on resize or
- *   profile change).
- * - ZERO `BlurMaskFilter` (uses layered translucent strokes for crisp GPU-accelerated glow).
- * - ZERO `clipPath` masking in [onDraw] (partial active segment is computed directly into a
- *   pre-allocated [Path]).
- * - ZERO allocations in [onDraw].
- * - Frame-rate-independent exponential smoothing via [ViewCompat.postInvalidateOnAnimation],
- *   stopping automatically when settled.
+ * Design:
+ * - Vertical left rise -> crisp 45° beveled diagonal corner -> straight horizontal top run.
+ * - Unlit sleek dark dual-lane ribbon (upper + lower lane separated by subtle center crease).
+ * - External major/minor tick marks (red in redline zone) + slanted italic numerals (soft white
+ *   glow on active numeral, amber/crimson in warning/redline zones).
+ * - "RPM x 1000" tucked inside the elbow.
+ * - Big italic tabular RPM readout centered underneath the horizontal run.
+ *
+ * Performance guarantees:
+ * - Static unlit ribbon, ticks, numerals, and "RPM x 1000" pre-rendered once into an offscreen
+ *   [Bitmap] in [onSizeChanged] (rebuilt only on resize or profile change).
+ * - ZERO `BlurMaskFilter`, ZERO `clipPath`, ZERO allocations in [onDraw].
+ * - Continuous pixel-smooth fractional ribbon fill + glowing tip cursor bar.
  */
 class HorizontalCurvedRpmBarView @JvmOverloads constructor(
     context: Context,
@@ -54,47 +53,49 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
     private var staticBitmap: Bitmap? = null
     private var dirty: Boolean = true
 
-    // Geometry cached across frames
-    private var segmentCount: Int = 24
-    private var segmentPaths: Array<Path> = emptyArray()
-    private var segmentLitColors: IntArray = IntArray(0)
-    private val partialSegPath = Path()
+    // Polyline spine nodes: P0 (bottom-left) -> P1 (vertical end) -> P2 (horiz start) -> P3 (right end)
+    private val nodeX = FloatArray(4)
+    private val nodeY = FloatArray(4)
+    private val segLen = FloatArray(3)
+    private val segNx = FloatArray(3) // outward unit normal (pointing LEFT / UP-LEFT / UP)
+    private val segNy = FloatArray(3)
+    private var totalLen: Float = 1f
+    private var barHalfH: Float = 8f * density
+
+    // Dynamic active-fill chunk paths (normal, amber, redline) split into upper/lower lanes
+    private val normalUpperPath = Path()
+    private val normalLowerPath = Path()
+    private val amberUpperPath = Path()
+    private val amberLowerPath = Path()
+    private val redUpperPath = Path()
+    private val redLowerPath = Path()
+    private val tipScratch = FloatArray(4) // [cx, cy, nx, ny]
+
+    // Cached labels
+    private var labelKValues: IntArray = IntArray(0)
     private var labelTexts: Array<String> = emptyArray()
     private var labelX: FloatArray = FloatArray(0)
     private var labelY: FloatArray = FloatArray(0)
     private var labelColors: IntArray = IntArray(0)
-    private var labelKValues: IntArray = IntArray(0)
 
-    // Pre-sampled curve spine (smooth rising knee on left -> straight horizontal run)
-    private val sampleSteps = 120
-    private val spineX = FloatArray(sampleSteps + 1)
-    private val spineY = FloatArray(sampleSteps + 1)
-    private val spineNx = FloatArray(sampleSteps + 1) // outward normal (up-left)
-    private val spineNy = FloatArray(sampleSteps + 1)
-    private val spineS = FloatArray(sampleSteps + 1) // cumulative arc length
-    private var totalLen: Float = 1f
-    private var barHalfH: Float = 8f * density
-    private var gapHalfLen: Float = 1.5f * density
-
-    // Center RPM readout anchors
+    // Readout anchors
+    private var readoutAnchorX: Float = 0f
     private var readoutBaselineY: Float = 0f
-    private var readoutCenterX: Float = 0f
 
     // Reusable paints
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val tipGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.BUTT
     }
-    private val cursorHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
+    private val activeLabelHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif", Typeface.ITALIC)
     }
-    private val cursorCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        color = Color.WHITE
+    private val activeLabelCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif", Typeface.ITALIC)
     }
     private val rpmValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.RIGHT
@@ -107,33 +108,23 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
         color = Color.parseColor("#38BDF8")
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
     }
-    private val activeLabelHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif", Typeface.BOLD)
-    }
-    private val activeLabelCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        color = Color.WHITE
-    }
 
-    // Reusable interpolation scratch array [cx, cy, nx, ny]
-    private val tmp = FloatArray(4)
-
-    // Colors matching motorsport reference
-    private val colorUnlitNormal = Color.parseColor("#18202B")
-    private val colorUnlitAmber = Color.parseColor("#3D2408")
-    private val colorUnlitRed = Color.parseColor("#471318")
-    private val colorLitWhite = Color.parseColor("#ECFCFF")
-    private val colorLitCyan = Color.parseColor("#8CEBFF")
-    private val colorLitCyanBright = Color.parseColor("#00E5FF")
-    private val colorLitAmber = Color.parseColor("#FF9800")
-    private val colorLitRed = Color.parseColor("#FF2D55")
-    private val colorLabelDim = Color.parseColor("#9AA6B5")
-    private val colorLabelAmber = Color.parseColor("#F59E0B")
-    private val colorLabelRed = Color.parseColor("#EF4444")
-    private val colorSubLabel = Color.parseColor("#6B7686")
-    private val colorOutlineDim = Color.parseColor("#283342")
+    // Palette matching stealth chamfered tachometer mockup
+    private val colUnlitOuter = Color.parseColor("#11161F")
+    private val colUnlitInner = Color.parseColor("#0B0F16")
+    private val colCrease = Color.parseColor("#1C2430")
+    private val colLitNormalUpper = Color.parseColor("#F0FAFF")
+    private val colLitNormalLower = Color.parseColor("#87E6FA")
+    private val colLitAmberUpper = Color.parseColor("#FFD166")
+    private val colLitAmberLower = Color.parseColor("#F59E0B")
+    private val colLitRedUpper = Color.parseColor("#FF5263")
+    private val colLitRedLower = Color.parseColor("#D9162B")
+    private val colTickDim = Color.parseColor("#6E7785")
+    private val colTickRed = Color.parseColor("#E52020")
+    private val colLabelDim = Color.parseColor("#86909E")
+    private val colLabelAmber = Color.parseColor("#F59E0B")
+    private val colLabelRed = Color.parseColor("#E52020")
+    private val colSubLabel = Color.parseColor("#5C6573")
 
     fun setProfile(topRpm: Int, amberRpm: Int, redlineRpm: Int) {
         val safeTop = topRpm.coerceAtLeast(4000)
@@ -148,9 +139,7 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
         this.targetRpm = this.targetRpm.coerceIn(0f, safeTop.toFloat())
         this.displayedRpm = this.displayedRpm.coerceIn(0f, safeTop.toFloat())
         dirty = true
-        if (width > 0 && height > 0) {
-            rebuildGeometryAndBitmap(width, height)
-        }
+        if (width > 0 && height > 0) rebuildGeometryAndBitmap(width, height)
         invalidate()
     }
 
@@ -162,9 +151,7 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
             invalidate()
             return
         }
-        if (lastFrameMs == 0L) {
-            lastFrameMs = SystemClock.uptimeMillis()
-        }
+        if (lastFrameMs == 0L) lastFrameMs = SystemClock.uptimeMillis()
         ViewCompat.postInvalidateOnAnimation(this)
     }
 
@@ -178,86 +165,42 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
     private fun rebuildGeometryAndBitmap(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
 
-        val padLeft = 18f * density
-        val padRight = 14f * density
-        val padTop = 22f * density
-        val barThickness = (17f * density).coerceIn(13f * density, h * 0.21f)
+        val barThickness = (15.5f * density).coerceIn(12f * density, h * 0.20f)
         barHalfH = barThickness * 0.5f
-        gapHalfLen = 1.15f * density
 
-        val xStart = padLeft
-        val xEnd = (w - padRight).coerceAtLeast(xStart + 120f * density)
-        val yTop = padTop + barHalfH
-        val yBottom = (h - 14f * density - barHalfH).coerceAtLeast(yTop + 26f * density)
+        val leftLabelPad = 29f * density
+        val topLabelPad = 26f * density
+        val rightPad = 14f * density
+        val bottomPad = 8f * density
 
-        // Knee: smooth upward sweep occupies ~34% of width, then straight horizontal run
-        val kneeEndX = xStart + (xEnd - xStart) * 0.34f
-        val riseSpan = (yBottom - yTop).coerceAtLeast(20f * density)
+        val xLeft = leftLabelPad + barHalfH
+        val yTop = topLabelPad + barHalfH
+        val yBottom = (h - bottomPad - barHalfH).coerceAtLeast(yTop + 26f * density)
+        val xRight = (w - rightPad).coerceAtLeast(xLeft + 120f * density)
 
-        // Build centerline spine points (quarter-ellipse-like smooth ramp into horizontal tangent)
-        var accLen = 0f
-        for (i in 0..sampleSteps) {
-            val t = i.toFloat() / sampleSteps.toFloat()
-            val px: Float
-            val py: Float
-            if (t <= 0.42f) {
-                // Smooth rising curve: angle 0.14*pi -> pi/2 (gives slanted start like mockup, flat top)
-                val u = t / 0.42f
-                val ease = sin(u * PI * 0.5).toFloat()
-                px = xStart + (kneeEndX - xStart) * u
-                py = yBottom - riseSpan * ease
-            } else {
-                val u = (t - 0.42f) / 0.58f
-                px = kneeEndX + (xEnd - kneeEndX) * u
-                py = yTop
-            }
-            spineX[i] = px
-            spineY[i] = py
-            if (i > 0) {
-                val dx = px - spineX[i - 1]
-                val dy = py - spineY[i - 1]
-                accLen += sqrt(dx * dx + dy * dy)
-            }
-            spineS[i] = accLen
+        val bevel = ((yBottom - yTop) * 0.44f).coerceIn(18f * density, 38f * density)
+
+        // 4 nodes: bottom-left -> vertical top -> 45° diagonal end -> far right
+        nodeX[0] = xLeft; nodeY[0] = yBottom
+        nodeX[1] = xLeft; nodeY[1] = yTop + bevel
+        nodeX[2] = xLeft + bevel; nodeY[2] = yTop
+        nodeX[3] = xRight; nodeY[3] = yTop
+
+        var acc = 0f
+        for (i in 0..2) {
+            val dx = nodeX[i + 1] - nodeX[i]
+            val dy = nodeY[i + 1] - nodeY[i]
+            val l = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-3f)
+            segLen[i] = l
+            // Outward normal pointing LEFT / UP-LEFT / UP
+            segNx[i] = dy / l
+            segNy[i] = -dx / l
+            acc += l
         }
-        totalLen = accLen.coerceAtLeast(1f)
+        totalLen = acc.coerceAtLeast(1f)
 
-        // Outward unit normals (pointing UP-LEFT relative to travel left->right)
-        for (i in 0..sampleSteps) {
-            val iPrev = (i - 1).coerceAtLeast(0)
-            val iNext = (i + 1).coerceAtMost(sampleSteps)
-            val dx = spineX[iNext] - spineX[iPrev]
-            val dy = spineY[iNext] - spineY[iPrev]
-            val len = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-4f)
-            // Tangent (dx, dy) right/up -> left normal is (dy, -dx)
-            spineNx[i] = dy / len
-            spineNy[i] = -dx / len
-        }
-
+        // Scale labels (0..topK)
         val maxK = (topRpm / 1000).coerceAtLeast(4)
-        segmentCount = (if (maxK <= 8) maxK * 2 else maxK).coerceIn(12, 20)
-        segmentPaths = Array(segmentCount) { Path() }
-        segmentLitColors = IntArray(segmentCount)
-
-        val redFrac = (redlineRpm.toFloat() / topRpm.toFloat()).coerceIn(0f, 1f)
-        val amberFrac = (amberRpm.toFloat() / topRpm.toFloat()).coerceIn(0f, redFrac)
-
-        // Pre-build static segment paths
-        for (i in 0 until segmentCount) {
-            val s0 = (totalLen * i) / segmentCount.toFloat() + if (i == 0) 0f else gapHalfLen
-            val s1 = (totalLen * (i + 1)) / segmentCount.toFloat() - if (i == segmentCount - 1) 0f else gapHalfLen
-            buildRibbonQuad(s0, s1.coerceAtLeast(s0 + 1f), segmentPaths[i])
-
-            val midFrac = (i + 0.5f) / segmentCount.toFloat()
-            segmentLitColors[i] = when {
-                midFrac >= redFrac -> colorLitRed
-                midFrac >= amberFrac -> colorLitAmber
-                midFrac >= 0.25f -> colorLitCyan
-                else -> colorLitWhite
-            }
-        }
-
-        // Scale numeral positions (0..topK)
         val step = if (maxK > 14) 2 else 1
         val kList = ArrayList<Int>()
         var k = 0
@@ -266,131 +209,219 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
             k += step
         }
         if (kList.last() != maxK) kList.add(maxK)
-
         labelKValues = kList.toIntArray()
         labelTexts = Array(labelKValues.size) { labelKValues[it].toString() }
         labelX = FloatArray(labelKValues.size)
         labelY = FloatArray(labelKValues.size)
         labelColors = IntArray(labelKValues.size)
 
-        val labelOffset = barHalfH + 10.5f * density
-        for (i in labelKValues.indices) {
-            val frac = (labelKValues[i] * 1000f / topRpm.toFloat()).coerceIn(0f, 1f)
-            sampleAtArcLength(frac * totalLen, tmp)
-            labelX[i] = tmp[0] + tmp[2] * labelOffset + (if (i == 0) -3f * density else 0f)
-            labelY[i] = (tmp[1] + tmp[3] * labelOffset + 3.5f * density).coerceAtLeast(11f * density)
-            val rpmVal = labelKValues[i] * 1000
-            labelColors[i] = when {
-                rpmVal >= redlineRpm -> colorLabelRed
-                rpmVal >= amberRpm -> colorLabelAmber
-                else -> colorLabelDim
-            }
-        }
+        val tickGap = 3.5f * density
+        val majorTickLen = 6f * density
+        val minorTickLen = 3.5f * density
+        val labelOffset = barHalfH + tickGap + majorTickLen + 9.5f * density
 
-        // Center RPM readout positioned cleanly under horizontal run
-        readoutCenterX = (xStart + xEnd) * 0.50f + 12f * density
+        // Center RPM readout anchors (right under the horizontal run)
+        readoutAnchorX = xLeft + (xRight - xLeft) * 0.56f
         readoutBaselineY = (h - 14f * density).coerceAtLeast(yTop + barHalfH + 34f * density)
 
-        val valueTextSize = (28f * density).coerceIn(20f * density, h * 0.34f)
-        rpmValuePaint.textSize = valueTextSize
-        rpmUnitPaint.textSize = valueTextSize * 0.42f
-        activeLabelHaloPaint.textSize = 10.5f * density
-        activeLabelCorePaint.textSize = 10.5f * density
+        val rpmSize = (30f * density).coerceIn(22f * density, h * 0.36f)
+        rpmValuePaint.textSize = rpmSize
+        rpmUnitPaint.textSize = rpmSize * 0.42f
+        val lblTextSize = 11.5f * density
+        activeLabelHaloPaint.textSize = lblTextSize
+        activeLabelCorePaint.textSize = lblTextSize
 
-        // Bake static background bitmap once
-        unlitRecycle()
+        // Pre-render static unlit dual-lane chamfered ribbon + ticks + numerals + "RPM x 1000"
+        recycleBitmap()
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         staticBitmap = bmp
         val c = Canvas(bmp)
 
-        val unlitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val bgUpper = Path()
+        val bgLower = Path()
+        buildLaneRibbonPath(0f, totalLen, 0f, barHalfH, bgUpper)
+        buildLaneRibbonPath(0f, totalLen, -barHalfH, 0f, bgLower)
+
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        p.color = colUnlitOuter
+        c.drawPath(bgUpper, p)
+        p.color = colUnlitInner
+        c.drawPath(bgLower, p)
+
+        // Subtle center lane crease
+        val creasePath = Path()
+        buildCenterlineSlice(0f, totalLen, creasePath)
+        val creasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 1f * density
-            color = colorOutlineDim
+            color = colCrease
         }
-        for (i in 0 until segmentCount) {
-            val midFrac = (i + 0.5f) / segmentCount.toFloat()
-            unlitPaint.color = when {
-                midFrac >= redFrac -> colorUnlitRed
-                midFrac >= amberFrac -> colorUnlitAmber
-                else -> colorUnlitNormal
-            }
-            c.drawPath(segmentPaths[i], unlitPaint)
-            c.drawPath(segmentPaths[i], outlinePaint)
+        c.drawPath(creasePath, creasePaint)
+
+        // Subtle unlit redline marker bar along the right end inside the outer lane
+        val redStart = (redlineRpm.toFloat() / topRpm.toFloat()).coerceIn(0f, 1f) * totalLen
+        val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.4f * density
         }
 
+        // Minor ticks at every 500 RPM
+        var halfRpm = 0
+        while (halfRpm <= topRpm) {
+            val isMajor = halfRpm % 1000 == 0
+            val s = (halfRpm.toFloat() / topRpm.toFloat()).coerceIn(0f, 1f) * totalLen
+            sampleAt(s, tipScratch)
+            val r0 = barHalfH + tickGap
+            val r1 = r0 + if (isMajor) majorTickLen else minorTickLen
+            tickPaint.color = if (halfRpm >= redlineRpm) colTickRed else colTickDim
+            c.drawLine(
+                tipScratch[0] + tipScratch[2] * r0,
+                tipScratch[1] + tipScratch[3] * r0,
+                tipScratch[0] + tipScratch[2] * r1,
+                tipScratch[1] + tipScratch[3] * r1,
+                tickPaint
+            )
+            halfRpm += 500
+        }
+
+        // Ensure redline tick at exact redline if not a multiple of 500
+        if (redlineRpm % 500 != 0) {
+            sampleAt(redStart, tipScratch)
+            val r0 = barHalfH + tickGap
+            tickPaint.color = colTickRed
+            c.drawLine(
+                tipScratch[0] + tipScratch[2] * r0,
+                tipScratch[1] + tipScratch[3] * r0,
+                tipScratch[0] + tipScratch[2] * (r0 + minorTickLen),
+                tipScratch[1] + tipScratch[3] * (r0 + minorTickLen),
+                tickPaint
+            )
+        }
+
+        // Italic scale numerals
         val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            textSize = 10f * density
+            typeface = Typeface.create("sans-serif", Typeface.ITALIC)
+            textSize = lblTextSize
         }
-        for (i in labelTexts.indices) {
-            numPaint.color = labelColors[i]
-            c.drawText(labelTexts[i], labelX[i], labelY[i], numPaint)
+        for (i in labelKValues.indices) {
+            val rpmVal = labelKValues[i] * 1000
+            val s = (rpmVal.toFloat() / topRpm.toFloat()).coerceIn(0f, 1f) * totalLen
+            sampleAt(s, tipScratch)
+            val lx = tipScratch[0] + tipScratch[2] * labelOffset + (if (i == 0) -1f * density else 0f)
+            val ly = (tipScratch[1] + tipScratch[3] * labelOffset + 4f * density).coerceAtLeast(11.5f * density)
+            labelX[i] = lx
+            labelY[i] = ly
+            val col = when {
+                rpmVal >= redlineRpm -> colLabelRed
+                rpmVal >= amberRpm -> colLabelAmber
+                else -> colLabelDim
+            }
+            labelColors[i] = col
+            numPaint.color = col
+            c.drawText(labelTexts[i], lx, ly, numPaint)
         }
 
-        // "RPM x1000" muted subtitle under right end
+        // "RPM x 1000" tucked inside the chamfered elbow
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.RIGHT
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            textSize = 8.5f * density
-            color = colorSubLabel
+            textAlign = Paint.Align.LEFT
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            textSize = 9.5f * density
+            color = colSubLabel
         }
-        c.drawText("RPM x1000", xEnd, yTop + barHalfH + 14f * density, subPaint)
+        c.drawText("RPM x 1000", xLeft + bevel + 4f * density, yTop + barHalfH + 14f * density, subPaint)
 
         dirty = false
     }
 
-    private fun buildRibbonQuad(sStart: Float, sEnd: Float, outPath: Path) {
+    /** Samples centerline point `(cx, cy)` and outward unit normal `(nx, ny)` at arc length `s`. */
+    private fun sampleAt(s: Float, out: FloatArray) {
+        var rem = s.coerceIn(0f, totalLen)
+        for (i in 0..2) {
+            if (rem <= segLen[i] || i == 2) {
+                val f = (rem / segLen[i]).coerceIn(0f, 1f)
+                out[0] = nodeX[i] + (nodeX[i + 1] - nodeX[i]) * f
+                out[1] = nodeY[i] + (nodeY[i + 1] - nodeY[i]) * f
+                out[2] = segNx[i]
+                out[3] = segNy[i]
+                return
+            }
+            rem -= segLen[i]
+        }
+    }
+
+    /** Returns the mitered outward corner offset point `(x, y)` for node `idx` (1 or 2) at normal offset `d`. */
+    private fun cornerOffsetX(idx: Int, d: Float): Float {
+        val nx1 = segNx[idx - 1]; val ny1 = segNy[idx - 1]
+        val nx2 = segNx[idx]; val ny2 = segNy[idx]
+        val bx = nx1 + nx2
+        val by = ny1 + ny2
+        val bLen = sqrt(bx * bx + by * by).coerceAtLeast(1e-4f)
+        val ubx = bx / bLen
+        val uby = by / bLen
+        val dot = (ubx * nx1 + uby * ny1).coerceAtLeast(0.5f)
+        return nodeX[idx] + ubx * (d / dot)
+    }
+
+    private fun cornerOffsetY(idx: Int, d: Float): Float {
+        val nx1 = segNx[idx - 1]; val ny1 = segNy[idx - 1]
+        val nx2 = segNx[idx]; val ny2 = segNy[idx]
+        val bx = nx1 + nx2
+        val by = ny1 + ny2
+        val bLen = sqrt(bx * bx + by * by).coerceAtLeast(1e-4f)
+        val ubx = bx / bLen
+        val uby = by / bLen
+        val dot = (ubx * nx1 + uby * ny1).coerceAtLeast(0.5f)
+        return nodeY[idx] + uby * (d / dot)
+    }
+
+    /** Builds a clean mitered polygon ribbon spanning `[sStart, sEnd]` and normal band `[dInner, dOuter]`. */
+    private fun buildLaneRibbonPath(sStart: Float, sEnd: Float, dInner: Float, dOuter: Float, outPath: Path) {
         outPath.reset()
-        val steps = 6
-        for (k in 0..steps) {
-            val s = sStart + (sEnd - sStart) * (k.toFloat() / steps.toFloat())
-            sampleAtArcLength(s, tmp)
-            val ox = tmp[0] + tmp[2] * barHalfH
-            val oy = tmp[1] + tmp[3] * barHalfH
-            if (k == 0) outPath.moveTo(ox, oy) else outPath.lineTo(ox, oy)
-        }
-        for (k in steps downTo 0) {
-            val s = sStart + (sEnd - sStart) * (k.toFloat() / steps.toFloat())
-            sampleAtArcLength(s, tmp)
-            val ix = tmp[0] - tmp[2] * barHalfH
-            val iy = tmp[1] - tmp[3] * barHalfH
-            outPath.lineTo(ix, iy)
-        }
+        val a = sStart.coerceIn(0f, totalLen)
+        val b = sEnd.coerceIn(0f, totalLen)
+        if (b <= a + 0.25f) return
+
+        val c1 = segLen[0]
+        val c2 = segLen[0] + segLen[1]
+
+        // Outer edge forward (a -> b)
+        sampleAt(a, tipScratch)
+        outPath.moveTo(tipScratch[0] + tipScratch[2] * dOuter, tipScratch[1] + tipScratch[3] * dOuter)
+        if (a < c1 && b > c1) outPath.lineTo(cornerOffsetX(1, dOuter), cornerOffsetY(1, dOuter))
+        if (a < c2 && b > c2) outPath.lineTo(cornerOffsetX(2, dOuter), cornerOffsetY(2, dOuter))
+        sampleAt(b, tipScratch)
+        outPath.lineTo(tipScratch[0] + tipScratch[2] * dOuter, tipScratch[1] + tipScratch[3] * dOuter)
+
+        // Inner edge backward (b -> a)
+        outPath.lineTo(tipScratch[0] + tipScratch[2] * dInner, tipScratch[1] + tipScratch[3] * dInner)
+        if (a < c2 && b > c2) outPath.lineTo(cornerOffsetX(2, dInner), cornerOffsetY(2, dInner))
+        if (a < c1 && b > c1) outPath.lineTo(cornerOffsetX(1, dInner), cornerOffsetY(1, dInner))
+        sampleAt(a, tipScratch)
+        outPath.lineTo(tipScratch[0] + tipScratch[2] * dInner, tipScratch[1] + tipScratch[3] * dInner)
         outPath.close()
     }
 
-    private fun sampleAtArcLength(s: Float, out: FloatArray) {
-        val clamped = s.coerceIn(0f, totalLen)
-        var lo = 0
-        var hi = sampleSteps
-        while (lo + 1 < hi) {
-            val mid = (lo + hi) ushr 1
-            if (spineS[mid] <= clamped) lo = mid else hi = mid
-        }
-        val s0 = spineS[lo]
-        val s1 = spineS[hi]
-        val denom = (s1 - s0).coerceAtLeast(1e-4f)
-        val f = ((clamped - s0) / denom).coerceIn(0f, 1f)
-        out[0] = spineX[lo] + (spineX[hi] - spineX[lo]) * f
-        out[1] = spineY[lo] + (spineY[hi] - spineY[lo]) * f
-        val nx = spineNx[lo] + (spineNx[hi] - spineNx[lo]) * f
-        val ny = spineNy[lo] + (spineNy[hi] - spineNy[lo]) * f
-        val nLen = sqrt(nx * nx + ny * ny).coerceAtLeast(1e-4f)
-        out[2] = nx / nLen
-        out[3] = ny / nLen
+    private fun buildCenterlineSlice(sStart: Float, sEnd: Float, outPath: Path) {
+        outPath.reset()
+        val a = sStart.coerceIn(0f, totalLen)
+        val b = sEnd.coerceIn(0f, totalLen)
+        if (b <= a + 0.25f) return
+        val c1 = segLen[0]
+        val c2 = segLen[0] + segLen[1]
+        sampleAt(a, tipScratch)
+        outPath.moveTo(tipScratch[0], tipScratch[1])
+        if (a < c1 && b > c1) outPath.lineTo(nodeX[1], nodeY[1])
+        if (a < c2 && b > c2) outPath.lineTo(nodeX[2], nodeY[2])
+        sampleAt(b, tipScratch)
+        outPath.lineTo(tipScratch[0], tipScratch[1])
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (dirty && width > 0 && height > 0) {
-            rebuildGeometryAndBitmap(width, height)
-        }
+        if (dirty && width > 0 && height > 0) rebuildGeometryAndBitmap(width, height)
         val bmp = staticBitmap ?: return
 
-        // Frame-rate-independent exponential smoothing (silky 60 FPS, zero jitter)
         val now = SystemClock.uptimeMillis()
         val dtSec = if (lastFrameMs == 0L) 0.016f else (now - lastFrameMs).coerceIn(1L, 50L) / 1000f
         lastFrameMs = now
@@ -405,66 +436,59 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
             lastFrameMs = 0L
         }
 
-        // 1. Static background bitmap (one GPU blit)
+        // 1. Static unlit chamfered ribbon + ticks + numerals
         canvas.drawBitmap(bmp, 0f, 0f, bitmapPaint)
 
-        // 2. Smooth fractional active segments (NO clipPath!)
-        val progress = (displayedRpm / topRpm.toFloat()).coerceIn(0f, 1f)
-        val tipS = progress * totalLen
-        val exactSeg = progress * segmentCount
-        val fullCount = exactSeg.toInt().coerceIn(0, segmentCount)
+        // 2. Smooth continuous dual-lane active fill (ZERO clipPath, ZERO allocations!)
+        val tipS = (displayedRpm / topRpm.toFloat()).coerceIn(0f, 1f) * totalLen
+        val amberS = (amberRpm.toFloat() / topRpm.toFloat()).coerceIn(0f, 1f) * totalLen
+        val redS = (redlineRpm.toFloat() / topRpm.toFloat()).coerceIn(0f, 1f) * totalLen
 
-        if (fullCount > 0) {
-            glowPaint.strokeWidth = 4.5f * density
-            for (i in 0 until fullCount) {
-                val col = segmentLitColors[i]
-                glowPaint.color = Color.argb(65, Color.red(col), Color.green(col), Color.blue(col))
-                canvas.drawPath(segmentPaths[i], glowPaint)
-                fillPaint.color = col
-                canvas.drawPath(segmentPaths[i], fillPaint)
+        if (tipS > 0.5f) {
+            val nEnd = tipS.coerceAtMost(amberS)
+            if (nEnd > 0.5f) {
+                buildLaneRibbonPath(0f, nEnd, 0f, barHalfH, normalUpperPath)
+                buildLaneRibbonPath(0f, nEnd, -barHalfH, 0f, normalLowerPath)
+                fillPaint.color = colLitNormalUpper; canvas.drawPath(normalUpperPath, fillPaint)
+                fillPaint.color = colLitNormalLower; canvas.drawPath(normalLowerPath, fillPaint)
             }
+            if (tipS > amberS) {
+                val aEnd = tipS.coerceAtMost(redS)
+                if (aEnd > amberS + 0.5f) {
+                    buildLaneRibbonPath(amberS, aEnd, 0f, barHalfH, amberUpperPath)
+                    buildLaneRibbonPath(amberS, aEnd, -barHalfH, 0f, amberLowerPath)
+                    fillPaint.color = colLitAmberUpper; canvas.drawPath(amberUpperPath, fillPaint)
+                    fillPaint.color = colLitAmberLower; canvas.drawPath(amberLowerPath, fillPaint)
+                }
+            }
+            if (tipS > redS + 0.5f) {
+                buildLaneRibbonPath(redS, tipS, 0f, barHalfH, redUpperPath)
+                buildLaneRibbonPath(redS, tipS, -barHalfH, 0f, redLowerPath)
+                fillPaint.color = colLitRedUpper; canvas.drawPath(redUpperPath, fillPaint)
+                fillPaint.color = colLitRedLower; canvas.drawPath(redLowerPath, fillPaint)
+            }
+
+            // Thin crisp glowing leading edge bar at live RPM tip
+            sampleAt(tipS, tipScratch)
+            val ext = barHalfH + 3f * density
+            val x1 = tipScratch[0] - tipScratch[2] * ext
+            val y1 = tipScratch[1] - tipScratch[3] * ext
+            val x2 = tipScratch[0] + tipScratch[2] * ext
+            val y2 = tipScratch[1] + tipScratch[3] * ext
+            val edgeCol = when {
+                tipS >= redS -> colLitRedUpper
+                tipS >= amberS -> colLitAmberUpper
+                else -> Color.parseColor("#00E5FF")
+            }
+            tipGlowPaint.strokeWidth = 5f * density
+            tipGlowPaint.color = Color.argb(80, Color.red(edgeCol), Color.green(edgeCol), Color.blue(edgeCol))
+            canvas.drawLine(x1, y1, x2, y2, tipGlowPaint)
+            tipGlowPaint.strokeWidth = 2f * density
+            tipGlowPaint.color = Color.WHITE
+            canvas.drawLine(x1, y1, x2, y2, tipGlowPaint)
         }
 
-        // Partial tip segment for pixel-smooth fluid sweep
-        if (fullCount < segmentCount && progress > 0.002f) {
-            val s0 = (totalLen * fullCount) / segmentCount.toFloat() + if (fullCount == 0) 0f else gapHalfLen
-            val sMax = (totalLen * (fullCount + 1)) / segmentCount.toFloat() - if (fullCount == segmentCount - 1) 0f else gapHalfLen
-            if (tipS > s0 + 0.5f) {
-                val sEnd = tipS.coerceAtMost(sMax)
-                buildRibbonQuad(s0, sEnd, partialSegPath)
-                val col = segmentLitColors[fullCount]
-                glowPaint.strokeWidth = 4.5f * density
-                glowPaint.color = Color.argb(70, Color.red(col), Color.green(col), Color.blue(col))
-                canvas.drawPath(partialSegPath, glowPaint)
-                fillPaint.color = col
-                canvas.drawPath(partialSegPath, fillPaint)
-            }
-        }
-
-        // 3. Glowing vertical cursor needle right at live RPM tip
-        if (progress > 0.004f) {
-            sampleAtArcLength(tipS, tmp)
-            val ext = barHalfH + 4.5f * density
-            val x1 = tmp[0] - tmp[2] * ext
-            val y1 = tmp[1] - tmp[3] * ext
-            val x2 = tmp[0] + tmp[2] * ext
-            val y2 = tmp[1] + tmp[3] * ext
-            val curCol = when {
-                displayedRpm >= redlineRpm -> colorLitRed
-                displayedRpm >= amberRpm -> colorLitAmber
-                else -> colorLitCyanBright
-            }
-            cursorHaloPaint.strokeWidth = 7f * density
-            cursorHaloPaint.color = Color.argb(70, Color.red(curCol), Color.green(curCol), Color.blue(curCol))
-            canvas.drawLine(x1, y1, x2, y2, cursorHaloPaint)
-            cursorHaloPaint.strokeWidth = 3.8f * density
-            cursorHaloPaint.color = curCol
-            canvas.drawLine(x1, y1, x2, y2, cursorHaloPaint)
-            cursorCorePaint.strokeWidth = 1.6f * density
-            canvas.drawLine(x1, y1, x2, y2, cursorCorePaint)
-        }
-
-        // 4. Soft glowing active numeral nearest current RPM
+        // 3. Soft glowing active italic numeral (3-layer translucent halo, NO BlurMaskFilter)
         val currentK = displayedRpm / 1000f
         var bestIdx = 0
         var bestDist = Float.MAX_VALUE
@@ -476,32 +500,30 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
             }
         }
         val activeCol = when {
-            displayedRpm >= redlineRpm -> colorLabelRed
-            displayedRpm >= amberRpm -> colorLabelAmber
+            displayedRpm >= redlineRpm -> colLabelRed
+            displayedRpm >= amberRpm -> colLabelAmber
             else -> Color.WHITE
         }
-        val ar = Color.red(activeCol)
-        val ag = Color.green(activeCol)
-        val ab = Color.blue(activeCol)
-        val lx = labelX[bestIdx]
-        val ly = labelY[bestIdx]
-        val lt = labelTexts[bestIdx]
+        val ar = Color.red(activeCol); val ag = Color.green(activeCol); val ab = Color.blue(activeCol)
+        val lx = labelX[bestIdx]; val ly = labelY[bestIdx]; val lt = labelTexts[bestIdx]
         activeLabelHaloPaint.style = Paint.Style.STROKE
-        activeLabelHaloPaint.strokeWidth = 4f * density
+        activeLabelHaloPaint.strokeWidth = 7f * density
+        activeLabelHaloPaint.color = Color.argb(36, ar, ag, ab)
+        canvas.drawText(lt, lx, ly, activeLabelHaloPaint)
+        activeLabelHaloPaint.strokeWidth = 3.5f * density
         activeLabelHaloPaint.color = Color.argb(95, ar, ag, ab)
         canvas.drawText(lt, lx, ly, activeLabelHaloPaint)
         activeLabelCorePaint.color = activeCol
         canvas.drawText(lt, lx, ly, activeLabelCorePaint)
 
-        // 5. Crisp cached RPM numeric readout (zero allocation unless integer changed)
-        val roundedRpm = displayedRpm.toInt()
-        if (roundedRpm != lastFormattedRpm) {
-            lastFormattedRpm = roundedRpm
-            formattedRpmText = formatThousands(roundedRpm)
+        // 4. Cached italic RPM numeric readout underneath horizontal run
+        val rounded = displayedRpm.toInt()
+        if (rounded != lastFormattedRpm) {
+            lastFormattedRpm = rounded
+            formattedRpmText = formatThousands(rounded)
         }
-        val rx = readoutCenterX + 20f * density
-        canvas.drawText(formattedRpmText, rx, readoutBaselineY, rpmValuePaint)
-        canvas.drawText("RPM", rx + 7f * density, readoutBaselineY, rpmUnitPaint)
+        canvas.drawText(formattedRpmText, readoutAnchorX, readoutBaselineY, rpmValuePaint)
+        canvas.drawText("RPM", readoutAnchorX + 7f * density, readoutBaselineY, rpmUnitPaint)
 
         if (stillAnimating) {
             ViewCompat.postInvalidateOnAnimation(this)
@@ -513,25 +535,22 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
         return if (safe >= 1000) {
             val k = safe / 1000
             val rem = safe % 1000
-            val rStr = when {
-                rem < 10 -> "00$rem"
-                rem < 100 -> "0$rem"
-                else -> rem.toString()
+            when {
+                rem < 10 -> "$k,00$rem"
+                rem < 100 -> "$k,0$rem"
+                else -> "$k,$rem"
             }
-            "$k,$rStr"
-        } else {
-            safe.toString()
-        }
+        } else safe.toString()
     }
 
-    private fun unlitRecycle() {
+    private fun recycleBitmap() {
         staticBitmap?.recycle()
         staticBitmap = null
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        unlitRecycle()
+        recycleBitmap()
         dirty = true
     }
 }
