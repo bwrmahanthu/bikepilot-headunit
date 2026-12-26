@@ -83,7 +83,8 @@ class Elm327BluetoothSource(private val context: Context) {
         address: String,
         protocol: String,
         onState: (ObdConnectionState, String) -> Unit,
-        onSample: (ObdRawSample) -> Unit
+        onSample: (ObdRawSample) -> Unit,
+        singleStrategyOnly: Boolean = false
     ) {
         val previousJob = pollJob
         previousJob?.cancel()
@@ -114,7 +115,7 @@ class Elm327BluetoothSource(private val context: Context) {
 
             onState(ObdConnectionState.CONNECTING, "Connecting to $address...")
             try {
-                openSocketWithFallbacks(adapter, address)
+                openSocketWithFallbacks(adapter, address, singleStrategyOnly)
             } catch (e: CancellationException) {
                 closeSocketQuietly()
                 throw e
@@ -174,14 +175,18 @@ class Elm327BluetoothSource(private val context: Context) {
      * 3. Direct RFCOMM channel 1 via reflection — bypasses broken SDP lookups (`error: 0x4`)
      */
     @SuppressLint("MissingPermission")
-    private suspend fun openSocketWithFallbacks(adapter: BluetoothAdapter, address: String) {
+    private suspend fun openSocketWithFallbacks(
+        adapter: BluetoothAdapter,
+        address: String,
+        singleStrategyOnly: Boolean = false
+    ) {
         try {
             adapter.cancelDiscovery()
         } catch (_: SecurityException) {
             // Non-fatal if discovery cannot be canceled.
         }
         val device = adapter.getRemoteDevice(address.trim().uppercase(Locale.US))
-        val strategies: List<Pair<String, () -> BluetoothSocket>> = listOf(
+        val allStrategies: List<Pair<String, () -> BluetoothSocket>> = listOf(
             "insecure SPP" to { device.createInsecureRfcommSocketToServiceRecord(SPP_UUID) },
             "direct RFCOMM ch1" to {
                 val method = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
@@ -189,6 +194,8 @@ class Elm327BluetoothSource(private val context: Context) {
             },
             "secure SPP" to { device.createRfcommSocketToServiceRecord(SPP_UUID) }
         )
+        // Background auto-reconnect uses a single fast probe so it doesn't jam 2.4 GHz Wi-Fi Direct.
+        val strategies = if (singleStrategyOnly) allStrategies.take(1) else allStrategies
 
         var lastError: Exception? = null
         for ((index, entry) in strategies.withIndex()) {

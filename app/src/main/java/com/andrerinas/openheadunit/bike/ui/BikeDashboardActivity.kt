@@ -114,6 +114,19 @@ class BikeDashboardActivity : SurfaceActivity() {
             Toast.LENGTH_SHORT
         ).show()
     }
+    private var volUpLongPressFired: Boolean = false
+    private val volUpReconnectRunnable = Runnable {
+        volUpLongPressFired = true
+        bikeRoot.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        val addr = settings.obdDeviceAddress
+        val name = settings.obdDeviceName.ifBlank { "OBD-II" }
+        if (addr.isBlank()) {
+            Toast.makeText(this, "Select an OBD-II device in Settings first", Toast.LENGTH_SHORT).show()
+        } else {
+            telemetryRepo.connectBluetooth(addr, name)
+            Toast.makeText(this, "Connecting to $name…", Toast.LENGTH_SHORT).show()
+        }
+    }
     private val themeSkipIds = setOf(R.id.aa_projection_mount, R.id.aa_nav_chips_row)
 
     private var activeTab: Tab = Tab.DASHBOARD
@@ -459,6 +472,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     override fun onDestroy() {
         clockHandler.removeCallbacks(clockRunnable)
         clockHandler.removeCallbacks(volDownToggleRunnable)
+        clockHandler.removeCallbacks(volUpReconnectRunnable)
         try {
             unregisterReceiver(batteryReceiver)
         } catch (_: Throwable) {
@@ -478,9 +492,16 @@ class BikeDashboardActivity : SurfaceActivity() {
         val code = event.keyCode
         if (code == KeyEvent.KEYCODE_VOLUME_UP) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                val tabs = Tab.entries
-                val currentIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
-                applyTab(tabs[(currentIdx + 1) % tabs.size])
+                volUpLongPressFired = false
+                clockHandler.removeCallbacks(volUpReconnectRunnable)
+                clockHandler.postDelayed(volUpReconnectRunnable, 3_000L)
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                clockHandler.removeCallbacks(volUpReconnectRunnable)
+                if (!volUpLongPressFired) {
+                    val tabs = Tab.entries
+                    val currentIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
+                    applyTab(tabs[(currentIdx + 1) % tabs.size])
+                }
             }
             // Swallow both DOWN and UP so Android never adjusts volume or shows the volume popup.
             return true

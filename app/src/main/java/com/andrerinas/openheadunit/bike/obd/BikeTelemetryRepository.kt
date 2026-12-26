@@ -97,6 +97,7 @@ class BikeTelemetryRepository(
 
     private var demoJob: Job? = null
     private var reconnectJob: Job? = null
+    private var reconnectAttempt = 0
     private var manualDisconnect = false
     private var running = false
     private var lastGear = 0
@@ -230,7 +231,7 @@ class BikeTelemetryRepository(
     }
 
     /** Connects to a paired Bluetooth Classic ELM327 adapter. */
-    fun connectBluetooth(address: String, name: String) {
+    fun connectBluetooth(address: String, name: String, isAutoRetry: Boolean = false) {
         val cleanAddress = address.trim()
         if (cleanAddress.isEmpty()) {
             _telemetry.value = _telemetry.value.copy(
@@ -239,6 +240,7 @@ class BikeTelemetryRepository(
             )
             return
         }
+        if (!isAutoRetry) reconnectAttempt = 0
         running = true
         manualDisconnect = false
         reconnectJob?.cancel()
@@ -287,6 +289,7 @@ class BikeTelemetryRepository(
                     }
                 } else {
                     if (state == ObdConnectionState.CONNECTED) {
+                        reconnectAttempt = 0
                         synchronized(stateLock) {
                             if (rideSavedForSession) {
                                 rideStartMs = nowMs()
@@ -304,16 +307,23 @@ class BikeTelemetryRepository(
             },
             onSample = { sample ->
                 applyObdSample(sample, _profile.value, nowMs())
-            }
+            },
+            singleStrategyOnly = isAutoRetry
         )
     }
 
     private fun scheduleAutoReconnect(address: String, name: String) {
         if (reconnectJob?.isActive == true) return
+        val delayMs = when (reconnectAttempt) {
+            0 -> 15_000L
+            1 -> 30_000L
+            else -> 60_000L
+        }
+        reconnectAttempt = (reconnectAttempt + 1).coerceAtMost(5)
         reconnectJob = scope.launch {
-            delay(4500L)
+            delay(delayMs)
             if (running && !manualDisconnect && settings.bikeAutoReconnectObd && !settings.obdDemoMode) {
-                connectBluetooth(address, name)
+                connectBluetooth(address, name, isAutoRetry = true)
             }
         }
     }

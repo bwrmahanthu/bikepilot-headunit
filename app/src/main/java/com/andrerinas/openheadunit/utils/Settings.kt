@@ -3678,7 +3678,7 @@ class Settings(private val context: Context) {
         set(value) { prefs.edit().putBoolean("bike-shift-alert-enabled", value).apply() }
 
     var bikeAutoReconnectObd: Boolean
-        get() = prefs.getBoolean("bike-auto-reconnect-obd", true)
+        get() = prefs.getBoolean("bike-auto-reconnect-obd", false)
         set(value) { prefs.edit().putBoolean("bike-auto-reconnect-obd", value).apply() }
 
     var bikePollOnlyEnabledPids: Boolean
