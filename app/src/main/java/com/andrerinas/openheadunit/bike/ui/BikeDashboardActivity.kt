@@ -231,6 +231,9 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var switchPollEnabledOnly: SwitchCompat
     private lateinit var tvFuelCalStatus: TextView
     private var lastAlertLevel: ShiftAlertLevel = ShiftAlertLevel.NONE
+    private var lastWarmupVis: Int = View.GONE
+    private var lastWarmupText: String = ""
+    private var lastWarmupColor: Int = 0
 
     // Cached rendered strings to avoid redundant measure/layout passes at 15 Hz
     private var lastSpeedStr: String = ""
@@ -430,7 +433,9 @@ class BikeDashboardActivity : SurfaceActivity() {
         super.onStart()
         AapService.embeddedProjectionHostActive = true
         projectionController.onStart()
-        sensorTracker.start()
+        if (activeTab == Tab.TELEMETRY) {
+            sensorTracker.start()
+        }
         clockHandler.removeCallbacks(clockRunnable)
         clockHandler.post(clockRunnable)
     }
@@ -1944,6 +1949,12 @@ class BikeDashboardActivity : SurfaceActivity() {
         viewTabDiagnostics.visibility = if (tab == Tab.DIAGNOSTICS) View.VISIBLE else View.GONE
         viewTabSettings.visibility = if (tab == Tab.SETTINGS) View.VISIBLE else View.GONE
 
+        if (tab == Tab.TELEMETRY) {
+            sensorTracker.start()
+        } else {
+            sensorTracker.stop()
+        }
+
         if (tab == Tab.ADVANCED_CLUSTER) {
             renderAdvancedCluster(latestTelemetry, currentProfile)
         }
@@ -2101,6 +2112,12 @@ class BikeDashboardActivity : SurfaceActivity() {
                 launch {
                     sensorTracker.imu.collect { imu ->
                         telemetryRepo.updateImu(imu)
+                        if (activeTab == Tab.TELEMETRY) {
+                            tvPerfLean.text = String.format(
+                                Locale.US, "%.0f° · %.0f°/%.0f° · %.1fG",
+                                imu.leanDeg, imu.peakLeftDeg, imu.peakRightDeg, imu.longG
+                            )
+                        }
                     }
                 }
             }
@@ -2301,19 +2318,28 @@ class BikeDashboardActivity : SurfaceActivity() {
             }
         }
 
-        // Top warm-up readiness pill
-        if (t.warmUp.stage == WarmUpStage.OFF) {
-            tvTopWarmupPill.visibility = View.GONE
-        } else {
-            tvTopWarmupPill.visibility = View.VISIBLE
-            tvTopWarmupPill.text = if (t.warmUp.stage == WarmUpStage.READY) "READY" else "${t.warmUp.label} ${t.warmUp.progressPct}%"
+        // Top warm-up readiness pill (cached to avoid redundant relayout passes while maps play)
+        val newWarmupVis = if (t.warmUp.stage == WarmUpStage.OFF) View.GONE else View.VISIBLE
+        if (newWarmupVis != lastWarmupVis) {
+            lastWarmupVis = newWarmupVis
+            tvTopWarmupPill.visibility = newWarmupVis
+        }
+        if (newWarmupVis == View.VISIBLE) {
+            val wText = if (t.warmUp.stage == WarmUpStage.READY) "READY" else "${t.warmUp.label} ${t.warmUp.progressPct}%"
+            if (wText != lastWarmupText) {
+                lastWarmupText = wText
+                tvTopWarmupPill.text = wText
+            }
             val wc = when (t.warmUp.stage) {
                 WarmUpStage.READY -> themeHelper.green(isLightMode)
                 WarmUpStage.WARMING -> themeHelper.amber(isLightMode)
                 WarmUpStage.COLD -> themeHelper.textSecondary(isLightMode)
                 WarmUpStage.OFF -> themeHelper.textMuted(isLightMode)
             }
-            tvTopWarmupPill.setTextColor(wc)
+            if (wc != lastWarmupColor) {
+                lastWarmupColor = wc
+                tvTopWarmupPill.setTextColor(wc)
+            }
         }
 
         // Telemetry performance strip
@@ -2358,7 +2384,7 @@ class BikeDashboardActivity : SurfaceActivity() {
             HealthSeverity.WARN -> themeHelper.amber(isLightMode)
             HealthSeverity.CRIT -> themeHelper.red(isLightMode)
         }
-        tvDiagHealthVerdict.text = "HEALTH: ${hv.title} — ${hv.detail}"
+        tvDiagHealthVerdict.text = if (hv.detail.isNotBlank()) "HEALTH: ${hv.title} — ${hv.detail}" else "HEALTH: ${hv.title}"
         tvDiagHealthVerdict.setTextColor(hvColor)
         val ff = t.freezeFrame
         tvDiagFreezeFrame.text = if (ff == null) {

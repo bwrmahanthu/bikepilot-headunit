@@ -578,10 +578,9 @@ class BikeTelemetryRepository(
         updateProfile(_profile.value.copy(gearRatiosCsv = ""))
     }
 
-    /** Updates the latest IMU lean/G snapshot (called from BikeSensorTracker). */
+    /** Stores the latest IMU lean/G snapshot in memory without triggering redundant UI emissions. */
     fun updateImu(imu: ImuSnapshot) {
         currentImu = imu
-        _telemetry.value = _telemetry.value.copy(imu = imu)
     }
 
     /**
