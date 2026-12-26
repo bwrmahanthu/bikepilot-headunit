@@ -8,7 +8,9 @@ import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.content.ContextCompat
+import java.io.File
 import com.andrerinas.openheadunit.bike.model.DtcCode
 import com.andrerinas.openheadunit.bike.model.ObdConnectionState
 import com.andrerinas.openheadunit.bike.model.RawPidEntry
@@ -131,12 +133,22 @@ class Elm327BluetoothSource(private val context: Context) {
                 val discovered = Elm327Protocol.parseSupportedPids(pid00Resp, 0x00)
                 val allSupported = LinkedHashSet<String>(discovered)
                 if (discovered.contains("20")) {
-                    allSupported.addAll(Elm327Protocol.parseSupportedPids(sendCommandLocked("0120", 3000L), 0x20))
-                }
-                if (allSupported.contains("40")) {
-                    allSupported.addAll(Elm327Protocol.parseSupportedPids(sendCommandLocked("0140", 3000L), 0x40))
+                    val p20 = Elm327Protocol.parseSupportedPids(sendCommandLocked("0120", 3000L), 0x20)
+                    allSupported.addAll(p20)
+                    if (p20.contains("40")) {
+                        val p40 = Elm327Protocol.parseSupportedPids(sendCommandLocked("0140", 3000L), 0x40)
+                        allSupported.addAll(p40)
+                        if (p40.contains("60")) {
+                            val p60 = Elm327Protocol.parseSupportedPids(sendCommandLocked("0160", 3000L), 0x60)
+                            allSupported.addAll(p60)
+                            if (p60.contains("80")) {
+                                allSupported.addAll(Elm327Protocol.parseSupportedPids(sendCommandLocked("0180", 3000L), 0x80))
+                            }
+                        }
+                    }
                 }
                 supportedPids = allSupported
+                runEcuCapabilityProbe(adapterId, allSupported)
                 AppLog.i(TAG, "ELM327 ready ($adapterId), supported PIDs: ${allSupported.sorted().joinToString(",")}")
                 onState(ObdConnectionState.CONNECTED, "Connected ($address)")
             } catch (e: CancellationException) {
@@ -168,12 +180,12 @@ class Elm327BluetoothSource(private val context: Context) {
         }
         val device = adapter.getRemoteDevice(address.trim().uppercase(Locale.US))
         val strategies: List<Pair<String, () -> BluetoothSocket>> = listOf(
-            "secure SPP" to { device.createRfcommSocketToServiceRecord(SPP_UUID) },
             "insecure SPP" to { device.createInsecureRfcommSocketToServiceRecord(SPP_UUID) },
             "direct RFCOMM ch1" to {
                 val method = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
                 method.invoke(device, 1) as BluetoothSocket
-            }
+            },
+            "secure SPP" to { device.createRfcommSocketToServiceRecord(SPP_UUID) }
         )
 
         var lastError: Exception? = null
@@ -212,6 +224,51 @@ class Elm327BluetoothSource(private val context: Context) {
             }
         }
         throw lastError ?: IOException("Unable to connect to ELM327 adapter")
+    }
+
+    private suspend fun runEcuCapabilityProbe(adapterId: String, mode01Pids: Set<String>) {
+        try {
+            val sb = StringBuilder()
+            fun emit(line: String) {
+                sb.appendLine(line)
+                Log.i("ECU_PROBE", line)
+            }
+            fun clean(raw: String): String =
+                raw.replace(">", "").replace("\r", " ").replace("\n", " ").replace(Regex("\\s+"), " ").trim()
+
+            emit("ADAPTER: $adapterId")
+            emit("PROTOCOL: ${clean(sendCommandLocked("ATDP", 1500L))}")
+            emit("PROTOCOL_NUM: ${clean(sendCommandLocked("ATDPN", 1500L))}")
+            emit("ATRV: ${clean(sendCommandLocked("ATRV", 1500L))}")
+            val sortedPids = mode01Pids.sorted()
+            emit("MODE01_SUPPORTED(${sortedPids.size}): ${sortedPids.joinToString(",")}")
+
+            // Query one sample value for every supported Mode 01 PID (skip bitmap PIDs).
+            val skipBitmaps = setOf("00", "20", "40", "60", "80", "A0", "C0")
+            for (pid in sortedPids) {
+                if (pid in skipBitmaps) continue
+                val resp = clean(sendCommandLocked("01$pid", 1500L))
+                emit("01$pid => $resp")
+            }
+
+            // Probe Mode 09 (VIN, Cal ID, ECU Name), Mode 02 (Freeze Frame), Mode 0A (Permanent DTCs).
+            val m09 = clean(sendCommandLocked("0900", 2000L))
+            emit("0900 => $m09")
+            emit("0902_VIN => ${clean(sendCommandLocked("0902", 2500L))}")
+            emit("0904_CALID => ${clean(sendCommandLocked("0904", 2500L))}")
+            emit("090A_ECUNAME => ${clean(sendCommandLocked("090A", 2500L))}")
+            emit("0202_FREEZE_DTC => ${clean(sendCommandLocked("0202", 2000L))}")
+            emit("03_STORED_DTC => ${clean(sendCommandLocked("03", 2000L))}")
+            emit("07_PENDING_DTC => ${clean(sendCommandLocked("07", 2000L))}")
+            emit("0A_PERM_DTC => ${clean(sendCommandLocked("0A", 2000L))}")
+
+            File(context.filesDir, "ecu_probe.txt").writeText(sb.toString())
+            Log.i("ECU_PROBE", "PROBE_DONE")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("ECU_PROBE", "Probe error: ${e.javaClass.simpleName}: ${e.message}")
+        }
     }
 
     private suspend fun initElm327(protocol: String): String {
