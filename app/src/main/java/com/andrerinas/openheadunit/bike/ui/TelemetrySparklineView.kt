@@ -88,6 +88,23 @@ class TelemetrySparklineView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun setLightMode(light: Boolean) {
+        if (light) {
+            gridPaint.color = Color.parseColor("#D4D4D8")
+            titlePaint.color = Color.parseColor("#52525B")
+            valuePaint.color = Color.parseColor("#0A0A0C")
+            metaPaint.color = Color.parseColor("#71717A")
+            dotCorePaint.color = Color.parseColor("#0A0A0C")
+        } else {
+            gridPaint.color = Color.parseColor("#202024")
+            titlePaint.color = Color.parseColor("#7C8B9E")
+            valuePaint.color = Color.WHITE
+            metaPaint.color = Color.parseColor("#5B6B80")
+            dotCorePaint.color = Color.WHITE
+        }
+        invalidate()
+    }
+
     fun setData(data: FloatArray, currentValueLabel: String, minMaxLabel: String) {
         samples = data
         valueText = currentValueLabel

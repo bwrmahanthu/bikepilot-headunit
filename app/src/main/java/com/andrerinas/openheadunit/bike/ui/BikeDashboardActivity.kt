@@ -96,6 +96,21 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var settings: Settings
     private lateinit var telemetryRepo: BikeTelemetryRepository
     private lateinit var projectionController: EmbeddedProjectionController
+    private lateinit var themeHelper: BikeThemeHelper
+    private var isLightMode: Boolean = false
+    private var volDownLongPressFired: Boolean = false
+    private val volDownToggleRunnable = Runnable {
+        volDownLongPressFired = true
+        val nextLight = !isLightMode
+        settings.bikeLightMode = nextLight
+        applyColorTheme(nextLight)
+        Toast.makeText(
+            this,
+            if (nextLight) "Light Mode enabled" else "Dark Mode enabled",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+    private val themeSkipIds = setOf(R.id.aa_projection_mount, R.id.aa_nav_chips_row)
 
     private var activeTab: Tab = Tab.DASHBOARD
     private var navigationFitMode: Settings.VideoFitMode = Settings.VideoFitMode.CONTAIN
@@ -182,6 +197,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     // Dashboard views
     private lateinit var rpmBarDashboard: HorizontalCurvedRpmBarView
     private lateinit var tvGearValue: TextView
+    private lateinit var tvDashScore: TextView
     private lateinit var tvSpeedValue: TextView
     private lateinit var tvSpeedUnit: TextView
     private lateinit var tvSpeedSubline: TextView
@@ -195,6 +211,8 @@ class BikeDashboardActivity : SurfaceActivity() {
     // Cached rendered strings to avoid redundant measure/layout passes at 15 Hz
     private var lastSpeedStr: String = ""
     private var lastGearStr: String = ""
+    private var lastScoreStr: String = ""
+    private var lastScoreColor: Int = 0
     private var lastThrStr: String = ""
     private var lastOdoStr: String = ""
     private var lastTripAStr: String = ""
@@ -343,6 +361,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         settings = component.settings
         telemetryRepo = component.bikeTelemetryRepository
         currentProfile = telemetryRepo.profile.value
+        themeHelper = BikeThemeHelper(this)
 
         bindViews()
         setupDisplayCutoutInsets()
@@ -358,6 +377,9 @@ class BikeDashboardActivity : SurfaceActivity() {
         populateProfileEditor(currentProfile)
         refreshObdDeviceSummary()
         applyTab(Tab.DASHBOARD)
+        if (settings.bikeLightMode) {
+            applyColorTheme(true)
+        }
 
         // Update AA container slot geometry once the content area has its real measured size
         bikeContentArea.addOnLayoutChangeListener { _, left, top, right, bottom, oldL, oldT, oldR, oldB ->
@@ -401,6 +423,7 @@ class BikeDashboardActivity : SurfaceActivity() {
 
     override fun onDestroy() {
         clockHandler.removeCallbacks(clockRunnable)
+        clockHandler.removeCallbacks(volDownToggleRunnable)
         try {
             unregisterReceiver(batteryReceiver)
         } catch (_: Throwable) {
@@ -418,21 +441,57 @@ class BikeDashboardActivity : SurfaceActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
-        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+        if (code == KeyEvent.KEYCODE_VOLUME_UP) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 val tabs = Tab.entries
                 val currentIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
-                val targetIdx = if (code == KeyEvent.KEYCODE_VOLUME_UP) {
-                    (currentIdx + 1) % tabs.size
-                } else {
-                    (currentIdx - 1 + tabs.size) % tabs.size
+                applyTab(tabs[(currentIdx + 1) % tabs.size])
+            }
+            // Swallow both DOWN and UP so Android never adjusts volume or shows the volume popup.
+            return true
+        }
+        if (code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                volDownLongPressFired = false
+                clockHandler.removeCallbacks(volDownToggleRunnable)
+                clockHandler.postDelayed(volDownToggleRunnable, 3_000L)
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                clockHandler.removeCallbacks(volDownToggleRunnable)
+                if (!volDownLongPressFired) {
+                    val tabs = Tab.entries
+                    val currentIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
+                    applyTab(tabs[(currentIdx - 1 + tabs.size) % tabs.size])
                 }
-                applyTab(tabs[targetIdx])
             }
             // Swallow both DOWN and UP so Android never adjusts volume or shows the volume popup.
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun applyColorTheme(light: Boolean) {
+        isLightMode = light
+        themeHelper.applyTree(bikeRoot, light, themeSkipIds)
+        rpmBarDashboard.setLightMode(light)
+        clusterRpmBar.setLightMode(light)
+        chartRpm.setLightMode(light)
+        chartSpeed.setLightMode(light)
+        chartTemp.setLightMode(light)
+        chartThrottle.setLightMode(light)
+        updateAdvPidPickerChipStyles()
+
+        // Force live dynamic colors to refresh cleanly in the new theme.
+        lastTempColor = 0
+        lastBattColor = 0
+        lastScoreColor = 0
+        lastDtcSignature = ""
+
+        updateBottomNavStyles(activeTab)
+        renderTelemetry(latestTelemetry, currentProfile)
+        renderAaState(latestAaState)
+        if (activeTab == Tab.DIAGNOSTICS) {
+            renderDiagnostics(latestTelemetry)
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -537,6 +596,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         // Dashboard
         rpmBarDashboard = findViewById(R.id.rpm_bar_dashboard)
         tvGearValue = findViewById(R.id.tv_gear_value)
+        tvDashScore = findViewById(R.id.tv_dash_score)
         tvSpeedValue = findViewById(R.id.tv_speed_value)
         tvSpeedUnit = findViewById(R.id.tv_speed_unit)
         tvSpeedSubline = findViewById(R.id.tv_speed_subline)
@@ -757,7 +817,7 @@ class BikeDashboardActivity : SurfaceActivity() {
             showEditOdometerDialog()
         }
         findViewById<View>(R.id.card_dash_trip_a).setOnClickListener {
-            AlertDialog.Builder(this, R.style.DarkAlertDialog)
+            AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
                 .setTitle(R.string.bike_cluster_reset_trip1_title)
                 .setMessage(R.string.bike_cluster_reset_trip_msg)
                 .setNegativeButton(R.string.bike_cancel, null)
@@ -776,7 +836,7 @@ class BikeDashboardActivity : SurfaceActivity() {
             showEditOdometerDialog()
         }
         findViewById<View>(R.id.cell_cluster_trip1).setOnClickListener {
-            AlertDialog.Builder(this, R.style.DarkAlertDialog)
+            AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
                 .setTitle(R.string.bike_cluster_reset_trip1_title)
                 .setMessage(R.string.bike_cluster_reset_trip_msg)
                 .setNegativeButton(R.string.bike_cancel, null)
@@ -796,19 +856,22 @@ class BikeDashboardActivity : SurfaceActivity() {
             hint = "${getString(R.string.bike_cluster_edit_odo_hint)} ($unitLabel)"
             setText(String.format(Locale.US, "%.0f", currentDisplay))
             setSelection(text.length)
-            setTextColor(ContextCompat.getColor(context, R.color.bike_text_primary))
-            setHintTextColor(ContextCompat.getColor(context, R.color.bike_text_muted))
+            setTextColor(themeHelper.textPrimary(isLightMode))
+            setHintTextColor(themeHelper.textMuted(isLightMode))
             setBackgroundResource(R.drawable.bike_input_bg)
             val padH = (12f * resources.displayMetrics.density).toInt()
             val padV = (10f * resources.displayMetrics.density).toInt()
             setPadding(padH, padV, padH, padV)
+        }
+        if (isLightMode) {
+            themeHelper.applyTree(input, true)
         }
         val wrapper = FrameLayout(this).apply {
             val pad = (18f * resources.displayMetrics.density).toInt()
             setPadding(pad, pad / 2, pad, 0)
             addView(input)
         }
-        AlertDialog.Builder(this, R.style.DarkAlertDialog)
+        AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
             .setTitle("${getString(R.string.bike_cluster_edit_odo_title)} ($unitLabel)")
             .setView(wrapper)
             .setNegativeButton(R.string.bike_cancel, null)
@@ -905,7 +968,7 @@ class BikeDashboardActivity : SurfaceActivity() {
             Toast.makeText(this, "Reading DTCs…", Toast.LENGTH_SHORT).show()
         }
         findViewById<View>(R.id.btn_clear_dtcs).setOnClickListener {
-            AlertDialog.Builder(this, R.style.DarkAlertDialog)
+            AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
                 .setTitle(R.string.bike_diag_clear_confirm_title)
                 .setMessage(R.string.bike_diag_clear_confirm_msg)
                 .setNegativeButton(R.string.bike_cancel, null)
@@ -918,12 +981,7 @@ class BikeDashboardActivity : SurfaceActivity() {
 
     private fun setupSettingsViews() {
         // Protocol spinner
-        val protoAdapter = ArrayAdapter(
-            this,
-            R.layout.item_bike_spinner,
-            obdProtocolOptions.map { it.second }
-        )
-        protoAdapter.setDropDownViewResource(R.layout.item_bike_spinner_dropdown)
+        val protoAdapter = createThemedSpinnerAdapter(obdProtocolOptions.map { it.second })
         spinnerObdProtocol.adapter = protoAdapter
         val savedProtoIndex = obdProtocolOptions.indexOfFirst { it.first == settings.obdProtocol }
             .takeIf { it >= 0 } ?: 0
@@ -1231,11 +1289,14 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun updateAdvPidPickerChipStyles() {
-        val activeText = ContextCompat.getColor(this, R.color.bike_bg)
-        val inactiveText = ContextCompat.getColor(this, R.color.bike_text_muted)
+        val activeBg = themeHelper.btnPrimaryBg(isLightMode)
+        val inactiveBg = themeHelper.btnSecondaryBg(isLightMode)
+        val activeText = themeHelper.btnPrimaryText(isLightMode)
+        val inactiveText = themeHelper.textMuted(isLightMode)
         for ((item, chip) in advPickerChips) {
             val on = enabledAdvPids.contains(item)
-            chip.setBackgroundResource(if (on) R.drawable.bike_btn_primary else R.drawable.bike_btn_secondary)
+            chip.background = if (on) activeBg.constantState?.newDrawable()?.mutate() ?: activeBg
+            else inactiveBg.constantState?.newDrawable()?.mutate() ?: inactiveBg
             chip.setTextColor(if (on) activeText else inactiveText)
         }
         tvAdvPidsCount.text = "${enabledAdvPids.size} / ${AdvancedPidItem.entries.size} shown"
@@ -1266,6 +1327,9 @@ class BikeDashboardActivity : SurfaceActivity() {
             val card = inflater.inflate(R.layout.item_bike_adv_pid_card, row, false)
             card.findViewById<TextView>(R.id.tv_adv_card_label).text = item.label
             card.findViewById<TextView>(R.id.tv_adv_card_pid).text = item.pidCode
+            if (isLightMode) {
+                themeHelper.applyTree(card, true)
+            }
             advCardViews[item] = card
             row?.addView(card)
         }
@@ -1381,10 +1445,27 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvSpeedCalPreview.text = "100 km/h OBD  →  $shown km/h shown"
     }
 
+    private fun createThemedSpinnerAdapter(items: List<String>): ArrayAdapter<String> {
+        return object : ArrayAdapter<String>(this, R.layout.item_bike_spinner, items) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getView(position, convertView, parent)
+                (view as? TextView)?.setTextColor(themeHelper.textPrimary(isLightMode))
+                return view
+            }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getDropDownView(position, convertView, parent)
+                view.setBackgroundColor(themeHelper.dropdownBg(isLightMode))
+                (view as? TextView)?.setTextColor(themeHelper.textPrimary(isLightMode))
+                return view
+            }
+        }.apply {
+            setDropDownViewResource(R.layout.item_bike_spinner_dropdown)
+        }
+    }
+
     private fun setupSimpleSpinner(spinner: Spinner, items: List<String>) {
-        val adapter = ArrayAdapter(this, R.layout.item_bike_spinner, items)
-        adapter.setDropDownViewResource(R.layout.item_bike_spinner_dropdown)
-        spinner.adapter = adapter
+        spinner.adapter = createThemedSpinnerAdapter(items)
     }
 
     private fun requiredBluetoothPermissions(): Array<String> {
@@ -1593,15 +1674,23 @@ class BikeDashboardActivity : SurfaceActivity() {
             projectionController.setProjectionVisible(false)
         }
 
-        val activeText = ContextCompat.getColor(this, R.color.bike_text_primary)
-        val inactiveText = ContextCompat.getColor(this, R.color.bike_text_muted)
-        val activeIcon = ContextCompat.getColor(this, R.color.bike_accent_cyan)
+        updateBottomNavStyles(tab)
+    }
+
+    private fun updateBottomNavStyles(tab: Tab) {
+        val activeText = themeHelper.textPrimary(isLightMode)
+        val inactiveText = themeHelper.textMuted(isLightMode)
+        val activeIcon = themeHelper.accentPrimary(isLightMode)
+        val activeBg = themeHelper.tabActiveBg(isLightMode)
+        val inactiveBg = themeHelper.tabInactiveBg(isLightMode)
 
         for (item in navTabs) {
             val isSelected = item.tab == tab
-            item.container.setBackgroundResource(
-                if (isSelected) R.drawable.bike_tab_active_bg else R.drawable.bike_tab_inactive_bg
-            )
+            item.container.background = if (isSelected) {
+                activeBg.constantState?.newDrawable()?.mutate() ?: activeBg
+            } else {
+                inactiveBg.constantState?.newDrawable()?.mutate() ?: inactiveBg
+            }
             item.indicator.visibility = if (isSelected) View.VISIBLE else View.INVISIBLE
             item.label.setTextColor(if (isSelected) activeText else inactiveText)
             ImageViewCompat.setImageTintList(
@@ -1725,14 +1814,14 @@ class BikeDashboardActivity : SurfaceActivity() {
 
     private fun renderTelemetry(t: BikeTelemetry, profile: VehicleProfile) {
         // Side icon-only OBD-II indicator (green = connected, amber = connecting/demo, red = disconnected/error)
-        val obdColorRes = when (t.connectionState) {
-            ObdConnectionState.CONNECTED -> R.color.bike_connected_green
-            ObdConnectionState.DEMO, ObdConnectionState.CONNECTING -> R.color.bike_amber
-            ObdConnectionState.ERROR, ObdConnectionState.DISCONNECTED -> R.color.bike_redline
+        val obdColor = when (t.connectionState) {
+            ObdConnectionState.CONNECTED -> themeHelper.green(isLightMode)
+            ObdConnectionState.DEMO, ObdConnectionState.CONNECTING -> themeHelper.amber(isLightMode)
+            ObdConnectionState.ERROR, ObdConnectionState.DISCONNECTED -> themeHelper.red(isLightMode)
         }
         ImageViewCompat.setImageTintList(
             ivSideObdStatus,
-            ColorStateList.valueOf(ContextCompat.getColor(this, obdColorRes))
+            ColorStateList.valueOf(obdColor)
         )
         tvSettingsObdStatus.text = t.connectionMessage
         if (activeTab == Tab.SETTINGS) {
@@ -1762,6 +1851,21 @@ class BikeDashboardActivity : SurfaceActivity() {
         if (gearDisplay != lastGearStr) {
             lastGearStr = gearDisplay
             tvGearValue.text = gearDisplay
+        }
+
+        val scoreStr = String.format(Locale.US, "%.1f", t.rideScore)
+        if (scoreStr != lastScoreStr) {
+            lastScoreStr = scoreStr
+            tvDashScore.text = scoreStr
+        }
+        val scoreColor = when {
+            t.rideScore >= 7.5f -> themeHelper.green(isLightMode)
+            t.rideScore >= 5.0f -> themeHelper.amber(isLightMode)
+            else -> themeHelper.red(isLightMode)
+        }
+        if (scoreColor != lastScoreColor) {
+            lastScoreColor = scoreColor
+            tvDashScore.setTextColor(scoreColor)
         }
 
         val speedStr = BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)
@@ -1796,10 +1900,11 @@ class BikeDashboardActivity : SurfaceActivity() {
             lastBattStr = battStr
             tvDashBatt.text = battStr
         }
-        val battColor = ContextCompat.getColor(
-            this,
-            if (t.batteryVoltageV <= 11.8f) R.color.bike_redline else R.color.bike_text_primary
-        )
+        val battColor = if (t.batteryVoltageV <= 11.8f) {
+            themeHelper.red(isLightMode)
+        } else {
+            themeHelper.textPrimary(isLightMode)
+        }
         if (battColor != lastBattColor) {
             lastBattColor = battColor
             tvDashBatt.setTextColor(battColor)
@@ -1811,14 +1916,11 @@ class BikeDashboardActivity : SurfaceActivity() {
             lastTempStr = tempStr
             tvTempValue.text = tempStr
         }
-        val tempColor = ContextCompat.getColor(
-            this,
-            when {
-                t.coolantTempC >= profile.coolantWarnC -> R.color.bike_redline
-                t.coolantTempC >= profile.coolantWarnC - 10 -> R.color.bike_amber
-                else -> R.color.bike_text_primary
-            }
-        )
+        val tempColor = when {
+            t.coolantTempC >= profile.coolantWarnC -> themeHelper.red(isLightMode)
+            t.coolantTempC >= profile.coolantWarnC - 10 -> themeHelper.amber(isLightMode)
+            else -> themeHelper.textPrimary(isLightMode)
+        }
         if (tempColor != lastTempColor) {
             lastTempColor = tempColor
             tvTempValue.setTextColor(tempColor)
@@ -1857,21 +1959,21 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvClusterBattery.text = String.format(Locale.US, "%.1f V", t.batteryVoltageV)
         val batteryColor = when {
             t.batteryVoltageV <= 0.1f || t.batteryVoltageV <= 11.8f ->
-                ContextCompat.getColor(this, R.color.bike_redline)
+                themeHelper.red(isLightMode)
             t.batteryVoltageV >= 13.0f ->
-                ContextCompat.getColor(this, R.color.bike_connected_green)
+                themeHelper.green(isLightMode)
             else ->
-                ContextCompat.getColor(this, R.color.bike_text_secondary)
+                themeHelper.textSecondary(isLightMode)
         }
         tvClusterBattery.setTextColor(batteryColor)
         tvClusterTemp.text = BikeCalculations.formatTemp(t.coolantTempC, profile.tempUnit)
         val clusterTempColor = when {
             t.coolantTempC >= profile.coolantWarnC ->
-                ContextCompat.getColor(this, R.color.bike_redline)
+                themeHelper.red(isLightMode)
             t.coolantTempC >= profile.coolantWarnC - 10 ->
-                ContextCompat.getColor(this, R.color.bike_amber)
+                themeHelper.amber(isLightMode)
             else ->
-                ContextCompat.getColor(this, R.color.bike_connected_green)
+                themeHelper.green(isLightMode)
         }
         tvClusterTemp.setTextColor(clusterTempColor)
         tvClusterAvgFuel.text = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
@@ -1889,10 +1991,7 @@ class BikeDashboardActivity : SurfaceActivity() {
 
     private fun renderDiagnostics(t: BikeTelemetry) {
         val faultPresent = t.milOn || t.dtcCodes.isNotEmpty()
-        val milColor = ContextCompat.getColor(
-            this,
-            if (faultPresent) R.color.bike_redline else R.color.bike_connected_green
-        )
+        val milColor = if (faultPresent) themeHelper.red(isLightMode) else themeHelper.green(isLightMode)
         tvDiagMilStatus.setText(if (faultPresent) R.string.bike_diag_mil_on else R.string.bike_diag_mil_ok)
         tvDiagMilStatus.setTextColor(milColor)
         ImageViewCompat.setImageTintList(ivDiagMilIcon, ColorStateList.valueOf(milColor))
@@ -1924,6 +2023,9 @@ class BikeDashboardActivity : SurfaceActivity() {
         for (entry in t.rawPids) {
             val row = pidRowViews[entry.pid] ?: run {
                 val created = inflater.inflate(R.layout.item_bike_pid_row, pidListContainer, false)
+                if (isLightMode) {
+                    themeHelper.applyTree(created, true)
+                }
                 pidRowViews[entry.pid] = created
                 pidListContainer.addView(created)
                 created
@@ -1934,12 +2036,14 @@ class BikeDashboardActivity : SurfaceActivity() {
 
     private fun addDtcRow(inflater: LayoutInflater, dtc: DtcCode) {
         val row = inflater.inflate(R.layout.item_bike_dtc, dtcListContainer, false)
-        val accentRes = when (dtc.severity) {
-            DtcSeverity.CRITICAL -> R.color.bike_redline
-            DtcSeverity.WARNING -> R.color.bike_amber
-            DtcSeverity.INFO -> R.color.bike_accent_blue
+        if (isLightMode) {
+            themeHelper.applyTree(row, true)
         }
-        val accent = ContextCompat.getColor(this, accentRes)
+        val accent = when (dtc.severity) {
+            DtcSeverity.CRITICAL -> themeHelper.red(isLightMode)
+            DtcSeverity.WARNING -> themeHelper.amber(isLightMode)
+            DtcSeverity.INFO -> themeHelper.textSecondary(isLightMode)
+        }
         ImageViewCompat.setImageTintList(
             row.findViewById(R.id.iv_dtc_icon),
             ColorStateList.valueOf(accent)
@@ -1968,14 +2072,14 @@ class BikeDashboardActivity : SurfaceActivity() {
 
         val effectiveState = if (hasLocalError) AaConnectionState.ERROR else state.connectionState
         // Side icon-only AA indicator (green = connected, amber = connecting/scanning, red = disconnected/error)
-        val aaColorRes = when (effectiveState) {
-            AaConnectionState.CONNECTED -> R.color.bike_connected_green
-            AaConnectionState.CONNECTING, AaConnectionState.SCANNING -> R.color.bike_amber
-            AaConnectionState.ERROR, AaConnectionState.DISCONNECTED -> R.color.bike_redline
+        val aaColor = when (effectiveState) {
+            AaConnectionState.CONNECTED -> themeHelper.green(isLightMode)
+            AaConnectionState.CONNECTING, AaConnectionState.SCANNING -> themeHelper.amber(isLightMode)
+            AaConnectionState.ERROR, AaConnectionState.DISCONNECTED -> themeHelper.red(isLightMode)
         }
         ImageViewCompat.setImageTintList(
             ivSideAaStatus,
-            ColorStateList.valueOf(ContextCompat.getColor(this, aaColorRes))
+            ColorStateList.valueOf(aaColor)
         )
 
         val connected = state.connectionState == AaConnectionState.CONNECTED
@@ -1988,13 +2092,13 @@ class BikeDashboardActivity : SurfaceActivity() {
             }
             val lower = statusText.lowercase(Locale.US)
             tvAaIdleSubtitle.text = statusText
-            val statusColorRes = when (effectiveState) {
-                AaConnectionState.ERROR -> R.color.bike_redline
-                AaConnectionState.SCANNING, AaConnectionState.CONNECTING -> R.color.bike_amber
-                AaConnectionState.CONNECTED -> R.color.bike_connected_green
-                AaConnectionState.DISCONNECTED -> R.color.bike_text_muted
+            val statusColor = when (effectiveState) {
+                AaConnectionState.ERROR -> themeHelper.red(isLightMode)
+                AaConnectionState.SCANNING, AaConnectionState.CONNECTING -> themeHelper.amber(isLightMode)
+                AaConnectionState.CONNECTED -> themeHelper.green(isLightMode)
+                AaConnectionState.DISCONNECTED -> themeHelper.textMuted(isLightMode)
             }
-            tvAaIdleSubtitle.setTextColor(ContextCompat.getColor(this, statusColorRes))
+            tvAaIdleSubtitle.setTextColor(statusColor)
 
             val showStop = effectiveState == AaConnectionState.SCANNING ||
                 effectiveState == AaConnectionState.CONNECTING

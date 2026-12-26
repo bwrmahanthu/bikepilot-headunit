@@ -85,6 +85,8 @@ class BikeTelemetryRepository(
     private var maxSpeedKmh = 0
     private var peakTempC = 0
     private var fuelEmaKmL = 0f
+    private var rideScore = 10.0f
+    private var prevScoreSpeedKmh = 0f
 
     private val stateLock = Any()
 
@@ -404,6 +406,7 @@ class BikeTelemetryRepository(
             }
             val avgFuel = BikeCalculations.exactTripAvgKmL(tripDistanceKm, tripFuelUsedL, fuelEmaKmL, profile.baselineKmL)
             val rangeKm = BikeCalculations.estimateRangeKm(avgFuel, profile.tankCapacityL, tripDistanceKm)
+            updateRideScoreLocked(speedKmh, frame.rpm, frame.throttlePct, avgFuel, dtSec, profile)
             lastGear = frame.gear
 
             pushHistoryIfDueLocked(nowMs, frame.rpm.toFloat(), speedKmh, frame.coolantTempC.toFloat(), frame.throttlePct)
@@ -437,6 +440,7 @@ class BikeTelemetryRepository(
                 rawPids = frame.rawPids,
                 dtcCodes = frame.dtcCodes,
                 demoFaultActive = frame.demoFaultActive,
+                rideScore = rideScore,
                 advanced = frame.advanced
             )
         }
@@ -532,6 +536,7 @@ class BikeTelemetryRepository(
             }
             val avgFuel = BikeCalculations.exactTripAvgKmL(tripDistanceKm, tripFuelUsedL, fuelEmaKmL, profile.baselineKmL)
             val rangeKm = BikeCalculations.estimateRangeKm(avgFuel, profile.tankCapacityL, tripDistanceKm)
+            updateRideScoreLocked(speedKmh, rpm, throttle, avgFuel, dtSec, profile)
 
             for (entry in sample.rawPids) {
                 rawPidMap[entry.pid] = entry
@@ -565,6 +570,7 @@ class BikeTelemetryRepository(
                 milOn = mil,
                 supportedPids = sample.supportedPids ?: cur.supportedPids,
                 rawPids = rawPidMap.values.toList(),
+                rideScore = rideScore,
                 advanced = mergedAdv
             )
         }
@@ -623,6 +629,49 @@ class BikeTelemetryRepository(
             lastFlushedTripFuelL = tripFuelUsedL
         }
         lastDistanceFlushMs = nowMs
+    }
+
+    /** Computes smooth 0–10 eco/riding score from efficiency (40%), braking/throttle (30%), and gear RPM band (30%). */
+    private fun updateRideScoreLocked(
+        speedKmh: Float,
+        rpm: Int,
+        throttlePct: Float,
+        avgKmL: Float,
+        dtSec: Float,
+        profile: VehicleProfile
+    ) {
+        if (speedKmh < 3f && rpm < 600) {
+            prevScoreSpeedKmh = speedKmh
+            return
+        }
+        val decelRate = if (dtSec > 0.02f) (speedKmh - prevScoreSpeedKmh) / dtSec else 0f
+        prevScoreSpeedKmh = speedKmh
+
+        // 1. Fuel efficiency (40%) relative to profile baseline
+        val base = profile.baselineKmL.coerceAtLeast(5f)
+        val effScore = ((avgKmL / base) * 8.5f).coerceIn(1f, 10f)
+
+        // 2. Smoothness / braking & throttle discipline (30%)
+        var smoothScore = 10f
+        if (decelRate < -14f) smoothScore -= 4.5f
+        else if (decelRate < -8f) smoothScore -= 2.0f
+        if (throttlePct > 85f) smoothScore -= 3.5f
+        else if (throttlePct > 65f) smoothScore -= 1.2f
+        smoothScore = smoothScore.coerceIn(1f, 10f)
+
+        // 3. Appropriate gear / RPM band (30%)
+        val top = profile.topRpm.coerceAtLeast(4000).toFloat()
+        val gearScore = when {
+            speedKmh < 5f -> 9.0f
+            rpm >= profile.redlineRpm -> 2.0f
+            rpm >= profile.amberRpm -> 5.0f
+            rpm < (top * 0.24f) && speedKmh > 25f -> 5.5f // lugging
+            rpm.toFloat() in (top * 0.28f)..(top * 0.68f) -> 10.0f // optimal sweet spot
+            else -> 8.0f
+        }
+
+        val instantComposite = (effScore * 0.40f + smoothScore * 0.30f + gearScore * 0.30f).coerceIn(0f, 10f)
+        rideScore = (rideScore * 0.96f + instantComposite * 0.04f).coerceIn(0f, 10f)
     }
 
     private fun sanitizeKm(value: Float): Float =

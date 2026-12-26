@@ -101,18 +101,19 @@
                     android:textSize="10.5sp" />
             </LinearLayout>
 
-            <!-- Gear Card -->
-            <FrameLayout
+            <!-- Gear + Ride Score Card -->
+            <LinearLayout
                 android:id="@+id/card_gear"
-                android:layout_width="94dp"
+                android:layout_width="98dp"
                 android:layout_height="match_parent"
                 android:background="@drawable/bike_card_bg"
-                android:padding="6dp">
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="5dp">
 
                 <LinearLayout
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:layout_gravity="center"
+                    android:layout_height="34dp"
                     android:background="@drawable/bike_chip_bg"
                     android:gravity="center"
                     android:minWidth="74dp"
@@ -141,7 +142,37 @@
                         android:textSize="21sp"
                         android:textStyle="bold" />
                 </LinearLayout>
-            </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:letterSpacing="0.04"
+                        android:text="SCORE"
+                        android:textColor="@color/bike_text_muted"
+                        android:textSize="8sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_dash_score"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="4dp"
+                        android:fontFeatureSettings="tnum"
+                        android:includeFontPadding="false"
+                        android:text="10.0"
+                        android:textColor="@color/bike_connected_green"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
 
         <!-- ROW 3: 3 Equal Info Pill Cards (ODO | TRIP A | BATT) -->

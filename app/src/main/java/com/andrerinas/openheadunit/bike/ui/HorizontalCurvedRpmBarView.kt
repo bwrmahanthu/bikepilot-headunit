@@ -110,21 +110,53 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
     }
 
     // Monochrome stealth chamfered tachometer palette (matches Scram 411 mockup)
-    private val colUnlitOuter = Color.parseColor("#161619")
-    private val colUnlitInner = Color.parseColor("#0D0D10")
-    private val colCrease = Color.parseColor("#242429")
-    private val colLitNormalUpper = Color.parseColor("#FFFFFF")
-    private val colLitNormalLower = Color.parseColor("#DCDCE2")
+    private var lightMode: Boolean = false
+    private var colUnlitOuter = Color.parseColor("#161619")
+    private var colUnlitInner = Color.parseColor("#0D0D10")
+    private var colCrease = Color.parseColor("#242429")
+    private var colLitNormalUpper = Color.parseColor("#FFFFFF")
+    private var colLitNormalLower = Color.parseColor("#DCDCE2")
     private val colLitAmberUpper = Color.parseColor("#FBBF24")
     private val colLitAmberLower = Color.parseColor("#F59E0B")
     private val colLitRedUpper = Color.parseColor("#F87171")
     private val colLitRedLower = Color.parseColor("#DC2626")
-    private val colTickDim = Color.parseColor("#71717A")
+    private var colTickDim = Color.parseColor("#71717A")
     private val colTickRed = Color.parseColor("#EF4444")
-    private val colLabelDim = Color.parseColor("#8A8A93")
+    private var colLabelDim = Color.parseColor("#8A8A93")
     private val colLabelAmber = Color.parseColor("#F59E0B")
     private val colLabelRed = Color.parseColor("#EF4444")
-    private val colSubLabel = Color.parseColor("#63636B")
+    private var colSubLabel = Color.parseColor("#63636B")
+
+    fun setLightMode(light: Boolean) {
+        if (this.lightMode == light) return
+        this.lightMode = light
+        if (light) {
+            colUnlitOuter = Color.parseColor("#E4E4E7")
+            colUnlitInner = Color.parseColor("#D4D4D8")
+            colCrease = Color.parseColor("#C4C4CC")
+            colLitNormalUpper = Color.parseColor("#0A0A0C")
+            colLitNormalLower = Color.parseColor("#27272A")
+            colTickDim = Color.parseColor("#52525B")
+            colLabelDim = Color.parseColor("#3F3F46")
+            colSubLabel = Color.parseColor("#52525B")
+            rpmValuePaint.color = Color.parseColor("#0A0A0C")
+            rpmUnitPaint.color = Color.parseColor("#52525B")
+        } else {
+            colUnlitOuter = Color.parseColor("#161619")
+            colUnlitInner = Color.parseColor("#0D0D10")
+            colCrease = Color.parseColor("#242429")
+            colLitNormalUpper = Color.parseColor("#FFFFFF")
+            colLitNormalLower = Color.parseColor("#DCDCE2")
+            colTickDim = Color.parseColor("#71717A")
+            colLabelDim = Color.parseColor("#8A8A93")
+            colSubLabel = Color.parseColor("#63636B")
+            rpmValuePaint.color = Color.WHITE
+            rpmUnitPaint.color = Color.parseColor("#A1A1AA")
+        }
+        dirty = true
+        if (width > 0 && height > 0) rebuildGeometryAndBitmap(width, height)
+        invalidate()
+    }
 
     fun setProfile(topRpm: Int, amberRpm: Int, redlineRpm: Int) {
         val safeTop = topRpm.coerceAtLeast(4000)
@@ -429,7 +461,8 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
         val diff = targetRpm - displayedRpm
         val stillAnimating = abs(diff) > 4f
         if (stillAnimating) {
-            val alpha = (1f - exp((-17f * dtSec).toDouble()).toFloat()).coerceIn(0.08f, 0.90f)
+            val smoothRate = if (targetRpm <= 10f && displayedRpm > 40f) 4.2f else 19f
+            val alpha = (1f - exp((-smoothRate * dtSec).toDouble()).toFloat()).coerceIn(0.05f, 0.92f)
             displayedRpm += diff * alpha
         } else {
             displayedRpm = targetRpm
@@ -484,7 +517,7 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
             tipGlowPaint.color = Color.argb(80, Color.red(edgeCol), Color.green(edgeCol), Color.blue(edgeCol))
             canvas.drawLine(x1, y1, x2, y2, tipGlowPaint)
             tipGlowPaint.strokeWidth = 2f * density
-            tipGlowPaint.color = Color.WHITE
+            tipGlowPaint.color = if (lightMode && tipS < amberS) Color.BLACK else Color.WHITE
             canvas.drawLine(x1, y1, x2, y2, tipGlowPaint)
         }
 
@@ -502,6 +535,7 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
         val activeCol = when {
             displayedRpm >= redlineRpm -> colLabelRed
             displayedRpm >= amberRpm -> colLabelAmber
+            lightMode -> Color.parseColor("#0A0A0C")
             else -> Color.WHITE
         }
         val ar = Color.red(activeCol); val ag = Color.green(activeCol); val ab = Color.blue(activeCol)

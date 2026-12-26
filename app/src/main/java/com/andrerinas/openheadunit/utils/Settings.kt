@@ -3598,6 +3598,10 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean("bike-data-logging-enabled", true)
         set(value) { prefs.edit().putBoolean("bike-data-logging-enabled", value).apply() }
 
+    var bikeLightMode: Boolean
+        get() = prefs.getBoolean("bike-light-mode", false)
+        set(value) { prefs.edit().putBoolean("bike-light-mode", value).apply() }
+
     var bikeOdometerKm: Float
         get() = prefs.getFloat("bike-odometer-km", 0.0f)
         set(value) { prefs.edit().putFloat("bike-odometer-km", value).apply() }

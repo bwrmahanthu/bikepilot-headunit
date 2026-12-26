@@ -341,5 +341,6 @@ data class BikeTelemetry(
     val rawPids: List<RawPidEntry> = emptyList(),
     val dtcCodes: List<DtcCode> = emptyList(),
     val demoFaultActive: Boolean = false,
+    val rideScore: Float = 10.0f,
     val advanced: AdvancedTelemetry = AdvancedTelemetry()
 )

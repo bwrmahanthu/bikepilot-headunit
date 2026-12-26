@@ -289,6 +289,9 @@ class Elm327BluetoothSource(private val context: Context) {
                 val cleanAti = ati.replace(">", "").replace("\r", " ").replace("\n", " ").trim()
                 if (cleanAti.isNotEmpty()) id = cleanAti
             }
+            // Fast adaptive timing + shorter 64ms timeout for responsive CAN motorcycle polling.
+            sendCommandUnsafe("ATAT2", 800L)
+            sendCommandUnsafe("ATST10", 800L)
         }
         return id
     }
@@ -400,6 +403,22 @@ class Elm327BluetoothSource(private val context: Context) {
                     val mRaw = sendCommand("0110")
                     maf = Elm327Protocol.parseMaf(mRaw)
                     if (maf != null) rawList.add(RawPidEntry("0110", "MAF Airflow", String.format(Locale.US, "%.2f g/s", maf), Elm327Protocol.extractRawHex(mRaw)))
+                }
+
+                // Emit fast PIDs immediately so tachometer & speedometer feel instantaneous!
+                if (rawList.isNotEmpty()) {
+                    consecutiveErrors = 0
+                    onSample(
+                        ObdRawSample(
+                            rpm = rpm,
+                            speedKmh = speed,
+                            throttlePct = throttle,
+                            mafGps = maf,
+                            supportedPids = supportedPids,
+                            rawPids = rawList.toList()
+                        )
+                    )
+                    rawList.clear()
                 }
 
                 var coolant: Int? = null
@@ -694,7 +713,7 @@ class Elm327BluetoothSource(private val context: Context) {
                 if (chunk.indexOf('>') >= 0) break
             } else {
                 try {
-                    Thread.sleep(10L)
+                    Thread.sleep(2L)
                 } catch (_: InterruptedException) {
                     throw IOException("Interrupted waiting for ELM327")
                 }
@@ -725,8 +744,8 @@ class Elm327BluetoothSource(private val context: Context) {
         private const val TAG = "Elm327BluetoothSource"
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         private const val CONNECT_TIMEOUT_MS = 10_000L
-        private const val COMMAND_TIMEOUT_MS = 2_000L
-        private const val POLL_INTERVAL_MS = 60L
+        private const val COMMAND_TIMEOUT_MS = 1_200L
+        private const val POLL_INTERVAL_MS = 0L
         private const val MAX_CONSECUTIVE_ERRORS = 5
 
         /** Returns true if the app holds permission to inspect/connect paired Bluetooth Classic devices. */
