@@ -80,8 +80,19 @@ class Elm327BluetoothSource(private val context: Context) {
         onState: (ObdConnectionState, String) -> Unit,
         onSample: (ObdRawSample) -> Unit
     ) {
-        stop()
+        val previousJob = pollJob
+        previousJob?.cancel()
+        closeSocketQuietly()
         pollJob = scope.launch(Dispatchers.IO) {
+            // Wait briefly for any previous socket teardown so the ELM327 single RFCOMM slot is released.
+            if (previousJob != null) {
+                try {
+                    previousJob.join()
+                } catch (e: CancellationException) {
+                    throw e
+                }
+                delay(400L)
+            }
             if (!hasBluetoothConnectPermission(context)) {
                 onState(ObdConnectionState.ERROR, "Bluetooth permission required")
                 return@launch
@@ -98,26 +109,24 @@ class Elm327BluetoothSource(private val context: Context) {
 
             onState(ObdConnectionState.CONNECTING, "Connecting to $address...")
             try {
-                withTimeout(CONNECT_TIMEOUT_MS) {
-                    openSocket(adapter, address)
-                }
+                openSocketWithFallbacks(adapter, address)
             } catch (e: CancellationException) {
                 closeSocketQuietly()
                 throw e
             } catch (e: SecurityException) {
-                AppLog.w(TAG, "Bluetooth permission denied while connecting", e)
+                AppLog.w(TAG, "Bluetooth permission denied while connecting: ${e.message}")
                 closeSocketQuietly()
                 onState(ObdConnectionState.ERROR, "Bluetooth permission denied")
                 return@launch
             } catch (e: Exception) {
-                AppLog.w(TAG, "Failed to connect ELM327 at $address", e)
+                AppLog.w(TAG, "Failed to connect ELM327 at $address: ${e.javaClass.simpleName}: ${e.message}")
                 closeSocketQuietly()
                 onState(ObdConnectionState.ERROR, e.message ?: "Connection failed")
                 return@launch
             }
 
             try {
-                initElm327(protocol)
+                val adapterId = initElm327(protocol)
                 val pid00Resp = sendCommandLocked("0100", timeoutMs = 4500L)
                 val discovered = Elm327Protocol.parseSupportedPids(pid00Resp, 0x00)
                 val allSupported = LinkedHashSet<String>(discovered)
@@ -128,12 +137,13 @@ class Elm327BluetoothSource(private val context: Context) {
                     allSupported.addAll(Elm327Protocol.parseSupportedPids(sendCommandLocked("0140", 3000L), 0x40))
                 }
                 supportedPids = allSupported
+                AppLog.i(TAG, "ELM327 ready ($adapterId), supported PIDs: ${allSupported.sorted().joinToString(",")}")
                 onState(ObdConnectionState.CONNECTED, "Connected ($address)")
             } catch (e: CancellationException) {
                 closeSocketQuietly()
                 throw e
             } catch (e: Exception) {
-                AppLog.w(TAG, "ELM327 init failed", e)
+                AppLog.w(TAG, "ELM327 init failed: ${e.javaClass.simpleName}: ${e.message}")
                 closeSocketQuietly()
                 onState(ObdConnectionState.ERROR, "Adapter init failed: ${e.message ?: "timeout"}")
                 return@launch
@@ -143,33 +153,85 @@ class Elm327BluetoothSource(private val context: Context) {
         }
     }
 
+    /**
+     * Connects to a Bluetooth Classic ELM327 adapter using a 3-stage fallback:
+     * 1. Standard secure SPP (`createRfcommSocketToServiceRecord`)
+     * 2. Insecure SPP (`createInsecureRfcommSocketToServiceRecord`) — fixes ELM327 v2.1 auth drops
+     * 3. Direct RFCOMM channel 1 via reflection — bypasses broken SDP lookups (`error: 0x4`)
+     */
     @SuppressLint("MissingPermission")
-    private fun openSocket(adapter: BluetoothAdapter, address: String) {
+    private suspend fun openSocketWithFallbacks(adapter: BluetoothAdapter, address: String) {
         try {
             adapter.cancelDiscovery()
         } catch (_: SecurityException) {
             // Non-fatal if discovery cannot be canceled.
         }
         val device = adapter.getRemoteDevice(address.trim().uppercase(Locale.US))
-        val btSocket = try {
-            device.createRfcommSocketToServiceRecord(SPP_UUID)
-        } catch (_: IOException) {
-            device.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
-        }
-        btSocket.connect()
-        socket = btSocket
-        input = btSocket.inputStream
-        output = btSocket.outputStream
-    }
+        val strategies: List<Pair<String, () -> BluetoothSocket>> = listOf(
+            "secure SPP" to { device.createRfcommSocketToServiceRecord(SPP_UUID) },
+            "insecure SPP" to { device.createInsecureRfcommSocketToServiceRecord(SPP_UUID) },
+            "direct RFCOMM ch1" to {
+                val method = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
+                method.invoke(device, 1) as BluetoothSocket
+            }
+        )
 
-    private suspend fun initElm327(protocol: String) {
-        ioMutex.withLock {
-            for (cmd in Elm327Protocol.initCommands(protocol)) {
-                val timeout = if (cmd == "ATZ") 3000L else 1500L
-                sendCommandUnsafe(cmd, timeout)
-                if (cmd == "ATZ") delay(350L)
+        var lastError: Exception? = null
+        for ((index, entry) in strategies.withIndex()) {
+            val (label, factory) = entry
+            var candidate: BluetoothSocket? = null
+            try {
+                AppLog.i(TAG, "ELM327 connect attempt ${index + 1}/${strategies.size} ($label) -> $address")
+                candidate = factory()
+                val activeSocket = candidate
+                withTimeout(CONNECT_TIMEOUT_MS) {
+                    activeSocket.connect()
+                }
+                if (!currentCoroutineContext().isActive) {
+                    try { activeSocket.close() } catch (_: Exception) {}
+                    throw CancellationException("Connect canceled")
+                }
+                socket = activeSocket
+                input = activeSocket.inputStream
+                output = activeSocket.outputStream
+                AppLog.i(TAG, "ELM327 connected via $label")
+                return
+            } catch (e: CancellationException) {
+                try { candidate?.close() } catch (_: Exception) {}
+                throw e
+            } catch (e: SecurityException) {
+                try { candidate?.close() } catch (_: Exception) {}
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+                AppLog.w(TAG, "ELM327 $label failed: ${e.javaClass.simpleName}: ${e.message}")
+                try { candidate?.close() } catch (_: Exception) {}
+                if (index < strategies.lastIndex) {
+                    delay(450L)
+                }
             }
         }
+        throw lastError ?: IOException("Unable to connect to ELM327 adapter")
+    }
+
+    private suspend fun initElm327(protocol: String): String {
+        var id = "unknown"
+        ioMutex.withLock {
+            for (cmd in Elm327Protocol.initCommands(protocol)) {
+                val timeout = if (cmd == "ATZ") 3500L else 1800L
+                val resp = sendCommandUnsafe(cmd, timeout)
+                if (cmd == "ATZ") {
+                    id = resp.replace(">", "").replace("\r", " ").replace("\n", " ").trim().ifEmpty { "ELM327" }
+                    delay(800L)
+                }
+            }
+            if (id == "ELM327" || id == "unknown") {
+                val ati = sendCommandUnsafe("ATI", 1500L)
+                val cleanAti = ati.replace(">", "").replace("\r", " ").replace("\n", " ").trim()
+                if (cleanAti.isNotEmpty()) id = cleanAti
+            }
+        }
+        return id
     }
 
     private suspend fun pollLoop(
@@ -273,7 +335,7 @@ class Elm327BluetoothSource(private val context: Context) {
                 throw e
             } catch (e: Exception) {
                 consecutiveErrors++
-                AppLog.w(TAG, "ELM327 poll error ($consecutiveErrors)", e)
+                AppLog.w(TAG, "ELM327 poll error ($consecutiveErrors): ${e.javaClass.simpleName}: ${e.message}")
                 if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
                     closeSocketQuietly()
                     onState(ObdConnectionState.ERROR, "Lost OBD-II connection")
