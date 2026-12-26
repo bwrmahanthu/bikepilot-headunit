@@ -128,6 +128,12 @@
     <string name="bike_settings_reset">Reset Defaults</string>
     <string name="bike_settings_saved">Vehicle profile saved</string>
     <string name="bike_settings_reset_done">Profile reset to defaults</string>
+    <string name="bike_settings_speedo_cal_title">SPEEDOMETER CALIBRATION</string>
+    <string name="bike_settings_speedo_cal_hint">Adjust so app speed matches your bike\'s speedometer</string>
+    <string name="bike_settings_speed_scale">Scale (%)</string>
+    <string name="bike_settings_speed_offset">Offset (km/h)</string>
+    <string name="bike_settings_speed_cal_reset">Reset</string>
+    <string name="bike_aa_toggle_fit_desc">Toggle Fit or Fill map scaling</string>
 
     <!-- Cluster Screen -->
     <string name="bike_cluster_odometer">ODOMETER</string>

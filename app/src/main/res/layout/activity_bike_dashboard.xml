@@ -231,9 +231,9 @@
             android:layout_width="405dp"
             android:layout_height="match_parent"
             android:layout_gravity="end|center_vertical"
-            android:layout_marginTop="6dp"
-            android:layout_marginRight="8dp"
-            android:layout_marginBottom="6dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginRight="4dp"
+            android:layout_marginBottom="4dp"
             android:background="@color/bike_bg">
 
             <!-- EmbeddedProjectionController mounts ONE persistent TextureProjectionView + EmbeddedTouchOverlayView here -->
@@ -307,7 +307,7 @@
                             android:layout_height="14dp"
                             android:importantForAccessibility="no"
                             android:src="@drawable/bike_ic_wifi"
-                            app:tint="#001219" />
+                            app:tint="#000000" />
 
                         <TextView
                             android:layout_width="wrap_content"
@@ -315,7 +315,7 @@
                             android:layout_marginLeft="5dp"
                             android:maxLines="1"
                             android:text="@string/bike_aa_wireless"
-                            android:textColor="#001219"
+                            android:textColor="#000000"
                             android:textSize="10.5sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -437,63 +437,45 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Translucent top-left action chips (shown only in fullscreen NAVIGATION tab) -->
+            <!-- Compact translucent corner-tucked icon-only buttons (shown only in fullscreen NAVIGATION tab) -->
             <LinearLayout
                 android:id="@+id/aa_nav_chips_row"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|start"
-                android:layout_marginLeft="8dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginLeft="5dp"
+                android:layout_marginTop="5dp"
+                android:alpha="0.62"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:visibility="gone">
 
-                <LinearLayout
+                <ImageView
                     android:id="@+id/chip_back_to_split"
-                    android:layout_width="wrap_content"
-                    android:layout_height="28dp"
-                    android:background="@drawable/bike_chip_bg"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:background="@drawable/bike_nav_float_btn"
                     android:clickable="true"
+                    android:contentDescription="@string/bike_aa_back_to_split"
                     android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingLeft="10dp"
-                    android:paddingRight="10dp">
+                    android:padding="5.5dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/bike_ic_split"
+                    app:tint="#FFFFFF" />
 
-                    <ImageView
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/bike_ic_split"
-                        app:tint="@color/bike_accent_cyan" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginLeft="5dp"
-                        android:maxLines="1"
-                        android:text="@string/bike_aa_back_to_split"
-                        android:textColor="@color/bike_text_primary"
-                        android:textSize="10sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <TextView
+                <ImageView
                     android:id="@+id/chip_aa_fit_mode"
-                    android:layout_width="wrap_content"
-                    android:layout_height="28dp"
-                    android:layout_marginLeft="6dp"
-                    android:background="@drawable/bike_chip_bg"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:layout_marginLeft="5dp"
+                    android:background="@drawable/bike_nav_float_btn"
                     android:clickable="true"
+                    android:contentDescription="@string/bike_aa_toggle_fit_desc"
                     android:focusable="true"
-                    android:gravity="center"
-                    android:paddingLeft="11dp"
-                    android:paddingRight="11dp"
-                    android:text="@string/bike_aa_fit"
-                    android:textColor="@color/bike_accent_cyan"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
+                    android:padding="5.5dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/bike_ic_expand"
+                    app:tint="#FFFFFF" />
             </LinearLayout>
 
             <!-- Sleek rounded outer border overlay (split mode) -->

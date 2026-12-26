@@ -133,7 +133,7 @@
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
                     android:src="@drawable/bike_ic_play"
-                    app:tint="#001219" />
+                    app:tint="#000000" />
             </FrameLayout>
 
             <FrameLayout

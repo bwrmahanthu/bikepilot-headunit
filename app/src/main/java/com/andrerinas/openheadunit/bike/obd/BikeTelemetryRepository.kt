@@ -365,20 +365,21 @@ class BikeTelemetryRepository(
     }
 
     private fun applyDemoFrame(frame: DemoFrame, profile: VehicleProfile, dtSec: Float, nowMs: Long) {
+        val speedKmh = profile.calibrateSpeedKmh(frame.speedKmh)
         val instFuel = BikeCalculations.estimateFuelKmL(
-            speedKmh = frame.speedKmh,
+            speedKmh = speedKmh,
             mafGps = frame.mafGps,
             throttlePct = frame.throttlePct,
             baselineKmL = profile.baselineKmL
         )
         val snapshot = synchronized(stateLock) {
-            val deltaKm = (frame.speedKmh * (dtSec / 3600f)).coerceAtLeast(0f)
+            val deltaKm = (speedKmh * (dtSec / 3600f)).coerceAtLeast(0f)
             tripDistanceKm += deltaKm
             trip2DistanceKm += deltaKm
             odometerKm += deltaKm
             maybePersistDistancesLocked(nowMs)
             if (frame.rpm > maxRpm) maxRpm = frame.rpm
-            val speedInt = frame.speedKmh.roundToInt()
+            val speedInt = speedKmh.roundToInt()
             if (speedInt > maxSpeedKmh) maxSpeedKmh = speedInt
             if (frame.coolantTempC > peakTempC) peakTempC = frame.coolantTempC
 
@@ -389,11 +390,11 @@ class BikeTelemetryRepository(
             val rangeKm = BikeCalculations.estimateRangeKm(avgFuel, profile.tankCapacityL, tripDistanceKm)
             lastGear = frame.gear
 
-            pushHistoryIfDueLocked(nowMs, frame.rpm.toFloat(), frame.speedKmh, frame.coolantTempC.toFloat(), frame.throttlePct)
+            pushHistoryIfDueLocked(nowMs, frame.rpm.toFloat(), speedKmh, frame.coolantTempC.toFloat(), frame.throttlePct)
 
             _telemetry.value.copy(
                 rpm = frame.rpm,
-                speedKmh = frame.speedKmh,
+                speedKmh = speedKmh,
                 gearNumber = frame.gear,
                 gearLabel = BikeCalculations.gearLabel(frame.gear, profile),
                 coolantTempC = frame.coolantTempC,
@@ -430,7 +431,8 @@ class BikeTelemetryRepository(
 
             val cur = _telemetry.value
             val rpm = sample.rpm ?: cur.rpm
-            val speedKmh = sample.speedKmh?.toFloat() ?: cur.speedKmh
+            val rawSpeedKmh = sample.speedKmh?.toFloat()
+            val speedKmh = if (rawSpeedKmh != null) profile.calibrateSpeedKmh(rawSpeedKmh) else cur.speedKmh
             val coolant = sample.coolantTempC ?: cur.coolantTempC
             val throttle = sample.throttlePct ?: cur.throttlePct
             val load = sample.engineLoadPct ?: cur.engineLoadPct

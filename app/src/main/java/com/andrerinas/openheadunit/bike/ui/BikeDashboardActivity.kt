@@ -14,6 +14,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -21,6 +23,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
@@ -35,6 +38,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -94,9 +98,13 @@ class BikeDashboardActivity : SurfaceActivity() {
     private var latestTelemetry: BikeTelemetry = BikeTelemetry()
     private var latestAaState: AaHostState = AaHostState()
 
-    // Top bar
+    // Top bar & root
+    private lateinit var bikeRoot: View
     private lateinit var bikeTopBar: View
     private lateinit var bikeTopBarDivider: View
+    private lateinit var bikeBottomNav: View
+    private var cutoutInsetLeftPx: Int = 0
+    private var cutoutInsetRightPx: Int = 0
     private lateinit var tvTopClock: TextView
     private lateinit var tvTopVehicle: TextView
     private lateinit var dotObdStatus: View
@@ -118,7 +126,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var btnAaOpenAppSettings: View
     private lateinit var aaNavChipsRow: View
     private lateinit var chipBackToSplit: View
-    private lateinit var chipAaFitMode: TextView
+    private lateinit var chipAaFitMode: ImageView
     private lateinit var aaBorderOverlay: View
     private var localAaErrorMessage: String? = null
 
@@ -230,6 +238,9 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var spinnerSpeedUnit: Spinner
     private lateinit var spinnerTempUnit: Spinner
     private lateinit var spinnerFuelUnit: Spinner
+    private lateinit var etProfileSpeedScale: EditText
+    private lateinit var etProfileSpeedOffset: EditText
+    private lateinit var tvSpeedCalPreview: TextView
 
     private var suppressSwitchCallbacks: Boolean = false
     private var protocolSpinnerInitialized: Boolean = false
@@ -309,6 +320,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         currentProfile = telemetryRepo.profile.value
 
         bindViews()
+        setupDisplayCutoutInsets()
         setupBottomNav()
         setupAaController()
         setupDashboardViews()
@@ -379,8 +391,35 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val tabs = Tab.entries
+                val currentIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
+                val targetIdx = if (code == KeyEvent.KEYCODE_VOLUME_UP) {
+                    (currentIdx + 1) % tabs.size
+                } else {
+                    (currentIdx - 1 + tabs.size) % tabs.size
+                }
+                applyTab(tabs[targetIdx])
+            }
+            // Swallow both DOWN and UP so Android never adjusts volume or shows the volume popup.
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     @Suppress("DEPRECATION")
     private fun applyImmersiveFullscreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val lp = window.attributes
+            if (lp.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES) {
+                lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                window.attributes = lp
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false)
             window.insetsController?.let { controller ->
@@ -404,8 +443,10 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun bindViews() {
+        bikeRoot = findViewById(R.id.bike_root)
         bikeTopBar = findViewById(R.id.bike_top_bar)
         bikeTopBarDivider = findViewById(R.id.bike_top_bar_divider)
+        bikeBottomNav = findViewById(R.id.bike_bottom_nav)
         tvTopClock = findViewById(R.id.tv_top_clock)
         tvTopVehicle = findViewById(R.id.tv_top_vehicle)
         dotObdStatus = findViewById(R.id.dot_obd_status)
@@ -520,6 +561,61 @@ class BikeDashboardActivity : SurfaceActivity() {
         spinnerSpeedUnit = findViewById(R.id.spinner_speed_unit)
         spinnerTempUnit = findViewById(R.id.spinner_temp_unit)
         spinnerFuelUnit = findViewById(R.id.spinner_fuel_unit)
+        etProfileSpeedScale = findViewById(R.id.et_profile_speed_scale)
+        etProfileSpeedOffset = findViewById(R.id.et_profile_speed_offset)
+        tvSpeedCalPreview = findViewById(R.id.tv_speed_cal_preview)
+    }
+
+    private fun setupDisplayCutoutInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(bikeRoot) { _, insets ->
+            val cutout = insets.displayCutout
+            val newLeft = cutout?.safeInsetLeft ?: 0
+            val newRight = cutout?.safeInsetRight ?: 0
+            if (newLeft != cutoutInsetLeftPx || newRight != cutoutInsetRightPx) {
+                cutoutInsetLeftPx = newLeft
+                cutoutInsetRightPx = newRight
+                applyCutoutSafePadding()
+                if (activeTab == Tab.DASHBOARD || activeTab == Tab.NAVIGATION) {
+                    updateAaContainerLayout(activeTab)
+                }
+            }
+            insets
+        }
+        applyCutoutSafePadding()
+        ViewCompat.requestApplyInsets(bikeRoot)
+    }
+
+    private fun applyCutoutSafePadding() {
+        val d = resources.displayMetrics.density
+        val pad10 = (10f * d).toInt()
+        val pad8 = (8f * d).toInt()
+        val pad6 = (6f * d).toInt()
+        val pad4 = (4f * d).toInt()
+        val safeL = cutoutInsetLeftPx
+        val safeR = cutoutInsetRightPx
+
+        bikeTopBar.setPadding(
+            maxOf(pad10, safeL + pad4),
+            bikeTopBar.paddingTop,
+            maxOf(pad10, safeR + pad4),
+            bikeTopBar.paddingBottom
+        )
+        bikeBottomNav.setPadding(safeL, 0, safeR, 0)
+
+        // Left-side text content clears notch while map stays tight to the edge.
+        viewTabDashboard.setPadding(maxOf(pad4, safeL), pad4, maxOf(pad4, safeR), pad4)
+        viewTabCluster.setPadding(safeL, 0, safeR, 0)
+        viewTabTelemetry.setPadding(maxOf(pad8, safeL), pad6, maxOf(pad8, safeR), pad6)
+        viewTabMedia.setPadding(maxOf(pad10, safeL), pad10, maxOf(pad10, safeR), pad10)
+        viewTabDiagnostics.setPadding(maxOf(pad8, safeL), pad6, maxOf(pad8, safeR), pad6)
+        viewTabSettings.setPadding(safeL, 0, safeR, 0)
+
+        val chipLp = aaNavChipsRow.layoutParams as? FrameLayout.LayoutParams
+        if (chipLp != null) {
+            chipLp.leftMargin = maxOf((5f * d).toInt(), safeL + (4f * d).toInt())
+            chipLp.topMargin = (5f * d).toInt()
+            aaNavChipsRow.layoutParams = chipLp
+        }
     }
 
     private fun setupBottomNav() {
@@ -883,6 +979,50 @@ class BikeDashboardActivity : SurfaceActivity() {
             populateProfileEditor(telemetryRepo.profile.value)
             Toast.makeText(this, R.string.bike_settings_reset_done, Toast.LENGTH_SHORT).show()
         }
+
+        // Speedometer calibration controls
+        val calWatcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                updateSpeedCalPreview()
+            }
+        }
+        etProfileSpeedScale.addTextChangedListener(calWatcher)
+        etProfileSpeedOffset.addTextChangedListener(calWatcher)
+
+        findViewById<View>(R.id.btn_speed_scale_minus).setOnClickListener {
+            val currentPct = etProfileSpeedScale.text.toString().toFloatOrNull() ?: 100f
+            val next = (currentPct - 1f).coerceIn(50f, 150f)
+            etProfileSpeedScale.setText(String.format(Locale.US, "%.1f", next))
+        }
+        findViewById<View>(R.id.btn_speed_scale_plus).setOnClickListener {
+            val currentPct = etProfileSpeedScale.text.toString().toFloatOrNull() ?: 100f
+            val next = (currentPct + 1f).coerceIn(50f, 150f)
+            etProfileSpeedScale.setText(String.format(Locale.US, "%.1f", next))
+        }
+        findViewById<View>(R.id.btn_speed_offset_minus).setOnClickListener {
+            val currentOff = etProfileSpeedOffset.text.toString().toFloatOrNull() ?: 0f
+            val next = (currentOff - 1f).coerceIn(-30f, 30f)
+            etProfileSpeedOffset.setText(String.format(Locale.US, "%.1f", next))
+        }
+        findViewById<View>(R.id.btn_speed_offset_plus).setOnClickListener {
+            val currentOff = etProfileSpeedOffset.text.toString().toFloatOrNull() ?: 0f
+            val next = (currentOff + 1f).coerceIn(-30f, 30f)
+            etProfileSpeedOffset.setText(String.format(Locale.US, "%.1f", next))
+        }
+        findViewById<View>(R.id.btn_speed_cal_reset).setOnClickListener {
+            etProfileSpeedScale.setText("100.0")
+            etProfileSpeedOffset.setText("0.0")
+        }
+    }
+
+    private fun updateSpeedCalPreview() {
+        val scalePct = (etProfileSpeedScale.text.toString().toFloatOrNull() ?: 100f).coerceIn(50f, 150f)
+        val offsetKmh = (etProfileSpeedOffset.text.toString().toFloatOrNull() ?: 0f).coerceIn(-30f, 30f)
+        val previewProfile = VehicleProfile(speedScale = scalePct / 100f, speedOffsetKmh = offsetKmh)
+        val shown = kotlin.math.round(previewProfile.calibrateSpeedKmh(100f)).toInt()
+        tvSpeedCalPreview.text = "100 km/h OBD  →  $shown km/h shown"
     }
 
     private fun setupSimpleSpinner(spinner: Spinner, items: List<String>) {
@@ -1003,6 +1143,9 @@ class BikeDashboardActivity : SurfaceActivity() {
         spinnerSpeedUnit.setSelection(SpeedUnit.entries.indexOf(profile.speedUnit).coerceAtLeast(0))
         spinnerTempUnit.setSelection(TempUnit.entries.indexOf(profile.tempUnit).coerceAtLeast(0))
         spinnerFuelUnit.setSelection(FuelUnit.entries.indexOf(profile.fuelUnit).coerceAtLeast(0))
+        etProfileSpeedScale.setText(String.format(Locale.US, "%.1f", profile.speedScale * 100f))
+        etProfileSpeedOffset.setText(String.format(Locale.US, "%.1f", profile.speedOffsetKmh))
+        updateSpeedCalPreview()
     }
 
     private fun saveProfileFromEditor() {
@@ -1010,6 +1153,8 @@ class BikeDashboardActivity : SurfaceActivity() {
         val speedUnit = SpeedUnit.entries.getOrElse(spinnerSpeedUnit.selectedItemPosition) { SpeedUnit.KMH }
         val tempUnit = TempUnit.entries.getOrElse(spinnerTempUnit.selectedItemPosition) { TempUnit.C }
         val fuelUnit = FuelUnit.entries.getOrElse(spinnerFuelUnit.selectedItemPosition) { FuelUnit.KM_L }
+        val parsedScale = etProfileSpeedScale.text.toString().toFloatOrNull()?.div(100f) ?: currentProfile.speedScale
+        val parsedOffset = etProfileSpeedOffset.text.toString().toFloatOrNull() ?: currentProfile.speedOffsetKmh
 
         val updated = VehicleProfile(
             vehicleName = etProfileName.text.toString(),
@@ -1025,7 +1170,9 @@ class BikeDashboardActivity : SurfaceActivity() {
             speedUnit = speedUnit,
             fuelUnit = fuelUnit,
             tempUnit = tempUnit,
-            gearRatiosCsv = currentProfile.gearRatiosCsv
+            gearRatiosCsv = currentProfile.gearRatiosCsv,
+            speedScale = parsedScale,
+            speedOffsetKmh = parsedOffset
         )
         telemetryRepo.updateProfile(updated)
         populateProfileEditor(telemetryRepo.profile.value)
@@ -1033,8 +1180,12 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun updateFitModeChip(mode: Settings.VideoFitMode) {
-        chipAaFitMode.setText(
-            if (mode == Settings.VideoFitMode.COVER) R.string.bike_aa_fill else R.string.bike_aa_fit
+        val isFill = mode == Settings.VideoFitMode.COVER
+        chipAaFitMode.setImageResource(
+            if (isFill) R.drawable.bike_ic_fit else R.drawable.bike_ic_expand
+        )
+        chipAaFitMode.contentDescription = getString(
+            if (isFill) R.string.bike_aa_fit else R.string.bike_aa_fill
         )
     }
 
@@ -1105,20 +1256,21 @@ class BikeDashboardActivity : SurfaceActivity() {
         } else {
             val d = resources.displayMetrics.density
             val totalW = bikeContentArea.width
-            val padH = (8f * d).toInt()
-            val padV = (6f * d).toInt()
-            val gap = (6f * d).toInt()
+            val padL = maxOf((4f * d).toInt(), cutoutInsetLeftPx)
+            val padR = maxOf((4f * d).toInt(), cutoutInsetRightPx)
+            val padV = (4f * d).toInt()
+            val gap = (4f * d).toInt()
             lp.width = if (totalW > 0) {
-                ((totalW - padH * 2 - gap) * 0.54f).toInt()
+                ((totalW - padL - padR - gap) * 0.56f).toInt()
             } else {
-                (405f * d).toInt()
+                (420f * d).toInt()
             }
             lp.height = ViewGroup.LayoutParams.MATCH_PARENT
             lp.gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            lp.setMargins(0, padV, padH, padV)
+            lp.setMargins(0, padV, padR, padV)
             aaBorderOverlay.visibility = View.VISIBLE
             aaNavChipsRow.visibility = View.GONE
-            projectionController.setCornerRadiusDp(14f)
+            projectionController.setCornerRadiusDp(10f)
         }
         aaHostContainer.layoutParams = lp
     }

@@ -31,14 +31,14 @@ class TelemetrySparklineView @JvmOverloads constructor(
     private var titleText: String = "METRIC"
     private var valueText: String = "0"
     private var minMaxText: String = "MIN 0 • MAX 0"
-    private var accentColor: Int = Color.parseColor("#00E5FF")
+    private var accentColor: Int = Color.WHITE
     private var minBound: Float = 0f
     private var maxBound: Float = 100f
 
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 0.8f * density
-        color = Color.parseColor("#182230")
+        color = Color.parseColor("#202024")
     }
     private val lineHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE

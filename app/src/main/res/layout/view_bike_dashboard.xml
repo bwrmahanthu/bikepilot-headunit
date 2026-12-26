@@ -6,18 +6,18 @@
     android:background="@color/bike_bg"
     android:baselineAligned="false"
     android:orientation="horizontal"
-    android:paddingLeft="8dp"
-    android:paddingTop="6dp"
-    android:paddingRight="8dp"
-    android:paddingBottom="6dp">
+    android:paddingLeft="4dp"
+    android:paddingTop="4dp"
+    android:paddingRight="4dp"
+    android:paddingBottom="4dp">
 
-    <!-- LEFT ~46% MOTORSPORT CARD STACK -->
+    <!-- LEFT ~44% MOTORSPORT CARD STACK -->
     <LinearLayout
         android:id="@+id/dashboard_left_cluster"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_marginRight="6dp"
-        android:layout_weight="0.46"
+        android:layout_marginRight="4dp"
+        android:layout_weight="0.44"
         android:orientation="vertical">
 
         <!-- CARD 1: Sweeping Horizontal Segmented RPM Bar + Center Readout -->
@@ -104,10 +104,10 @@
             <!-- Gear Card -->
             <FrameLayout
                 android:id="@+id/card_gear"
-                android:layout_width="108dp"
+                android:layout_width="94dp"
                 android:layout_height="match_parent"
                 android:background="@drawable/bike_card_bg"
-                android:padding="8dp">
+                android:padding="6dp">
 
                 <LinearLayout
                     android:layout_width="wrap_content"
@@ -115,10 +115,10 @@
                     android:layout_gravity="center"
                     android:background="@drawable/bike_chip_bg"
                     android:gravity="center"
-                    android:minWidth="80dp"
+                    android:minWidth="74dp"
                     android:orientation="horizontal"
-                    android:paddingLeft="10dp"
-                    android:paddingRight="10dp">
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp">
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -421,11 +421,10 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- RIGHT ~54% SPACER (persistent aa_host_container sits cleanly above this slot) -->
+    <!-- RIGHT ~56% SPACER (persistent aa_host_container sits cleanly above this slot) -->
     <View
         android:id="@+id/dashboard_right_spacer"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_marginLeft="4dp"
-        android:layout_weight="0.54" />
+        android:layout_weight="0.56" />
 </LinearLayout>

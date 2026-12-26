@@ -95,4 +95,21 @@ class BikeCalculationsTest {
         assertEquals("°F", BikeCalculations.tempUnitLabel(TempUnit.F))
         assertEquals("L/100km", BikeCalculations.fuelUnitLabel(FuelUnit.L_100KM))
     }
+
+    @Test
+    fun speedometerCalibrationAppliesScaleOffsetAndStationaryClamp() {
+        val defaultProfile = VehicleProfile()
+        assertEquals(0f, defaultProfile.calibrateSpeedKmh(0f), 0.001f)
+        assertEquals(100f, defaultProfile.calibrateSpeedKmh(100f), 0.001f)
+
+        val calibrated = VehicleProfile(speedScale = 0.92f, speedOffsetKmh = -3f).normalized()
+        assertEquals(0f, calibrated.calibrateSpeedKmh(0f), 0.001f)
+        assertEquals(0f, calibrated.calibrateSpeedKmh(0.4f), 0.001f)
+        assertEquals(89f, calibrated.calibrateSpeedKmh(100f), 0.01f)
+        assertEquals(0f, calibrated.calibrateSpeedKmh(2f), 0.001f)
+
+        val extreme = VehicleProfile(speedScale = 5f, speedOffsetKmh = -99f).normalized()
+        assertEquals(1.50f, extreme.speedScale, 0.001f)
+        assertEquals(-30f, extreme.speedOffsetKmh, 0.001f)
+    }
 }

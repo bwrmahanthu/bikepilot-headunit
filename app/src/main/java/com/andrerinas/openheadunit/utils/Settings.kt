@@ -3578,6 +3578,14 @@ class Settings(private val context: Context) {
         get() = prefs.getString("bike-gear-ratios-csv", "") ?: ""
         set(value) { prefs.edit().putString("bike-gear-ratios-csv", value).apply() }
 
+    var bikeSpeedScale: Float
+        get() = prefs.getFloat("bike-speed-scale", 1.0f)
+        set(value) { prefs.edit().putFloat("bike-speed-scale", value).apply() }
+
+    var bikeSpeedOffsetKmh: Float
+        get() = prefs.getFloat("bike-speed-offset-kmh", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-speed-offset-kmh", value).apply() }
+
     var bikeOdometerKm: Float
         get() = prefs.getFloat("bike-odometer-km", 0.0f)
         set(value) { prefs.edit().putFloat("bike-odometer-km", value).apply() }

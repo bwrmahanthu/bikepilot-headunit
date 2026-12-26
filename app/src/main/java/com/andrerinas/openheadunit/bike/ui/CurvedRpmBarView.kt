@@ -78,22 +78,22 @@ class CurvedRpmBarView @JvmOverloads constructor(
         typeface = Typeface.create("sans-serif", Typeface.ITALIC)
     }
 
-    // Palette matching stealth chamfered tachometer mockup
-    private val colUnlitOuter = Color.parseColor("#0E1218")
-    private val colUnlitInner = Color.parseColor("#090C11")
-    private val colCrease = Color.parseColor("#18202B")
-    private val colLitNormalUpper = Color.parseColor("#F0FAFF")
-    private val colLitNormalLower = Color.parseColor("#87E6FA")
-    private val colLitAmberUpper = Color.parseColor("#FFD166")
+    // Monochrome stealth chamfered tachometer palette (matches Scram 411 mockup)
+    private val colUnlitOuter = Color.parseColor("#141417")
+    private val colUnlitInner = Color.parseColor("#0C0C0E")
+    private val colCrease = Color.parseColor("#222226")
+    private val colLitNormalUpper = Color.parseColor("#FFFFFF")
+    private val colLitNormalLower = Color.parseColor("#DCDCE2")
+    private val colLitAmberUpper = Color.parseColor("#FBBF24")
     private val colLitAmberLower = Color.parseColor("#F59E0B")
-    private val colLitRedUpper = Color.parseColor("#FF5263")
-    private val colLitRedLower = Color.parseColor("#D9162B")
-    private val colTickDim = Color.parseColor("#6E7785")
-    private val colTickRed = Color.parseColor("#E52020")
-    private val colLabelDim = Color.parseColor("#7D8694")
+    private val colLitRedUpper = Color.parseColor("#F87171")
+    private val colLitRedLower = Color.parseColor("#DC2626")
+    private val colTickDim = Color.parseColor("#71717A")
+    private val colTickRed = Color.parseColor("#EF4444")
+    private val colLabelDim = Color.parseColor("#8A8A93")
     private val colLabelAmber = Color.parseColor("#F59E0B")
-    private val colLabelRed = Color.parseColor("#D92020")
-    private val colSubLabel = Color.parseColor("#545D68")
+    private val colLabelRed = Color.parseColor("#EF4444")
+    private val colSubLabel = Color.parseColor("#5A5A62")
 
     fun setProfile(topRpm: Int, amberRpm: Int, redlineRpm: Int) {
         val safeTop = topRpm.coerceAtLeast(4000)
@@ -400,7 +400,7 @@ class CurvedRpmBarView @JvmOverloads constructor(
             val edgeCol = when {
                 tipS >= redS -> colLitRedUpper
                 tipS >= amberS -> colLitAmberUpper
-                else -> Color.parseColor("#00E5FF")
+                else -> Color.WHITE
             }
             tipGlowPaint.strokeWidth = 7f * density
             tipGlowPaint.color = Color.argb(75, Color.red(edgeCol), Color.green(edgeCol), Color.blue(edgeCol))

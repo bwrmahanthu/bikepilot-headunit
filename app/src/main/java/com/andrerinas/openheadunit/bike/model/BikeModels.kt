@@ -95,8 +95,15 @@ data class VehicleProfile(
     val speedUnit: SpeedUnit = SpeedUnit.KMH,
     val fuelUnit: FuelUnit = FuelUnit.KM_L,
     val tempUnit: TempUnit = TempUnit.C,
-    val gearRatiosCsv: String = ""
+    val gearRatiosCsv: String = "",
+    val speedScale: Float = 1.0f,
+    val speedOffsetKmh: Float = 0.0f
 ) {
+    /** Applies speedometer error calibration (returns 0 when stationary so 0 km/h never drifts). */
+    fun calibrateSpeedKmh(rawSpeedKmh: Float): Float {
+        if (!rawSpeedKmh.isFinite() || rawSpeedKmh <= 0.5f) return 0f
+        return (rawSpeedKmh * speedScale + speedOffsetKmh).coerceAtLeast(0f)
+    }
     /** Returns validated, positive custom RPM/(km/h) ratios or an empty list if unconfigured. */
     fun parsedGearRatios(): List<Float> {
         if (gearRatiosCsv.isBlank()) return emptyList()
@@ -115,6 +122,8 @@ data class VehicleProfile(
         val safeTank = if (tankCapacityL.isFinite() && tankCapacityL > 0f) tankCapacityL.coerceIn(1f, 200f) else 15.0f
         val safeBaseline = if (baselineKmL.isFinite() && baselineKmL > 0f) baselineKmL.coerceIn(1f, 120f) else 28.0f
         val safeWarn = coolantWarnC.coerceIn(60, 150)
+        val safeScale = if (speedScale.isFinite()) speedScale.coerceIn(0.50f, 1.50f) else 1.0f
+        val safeOffset = if (speedOffsetKmh.isFinite()) speedOffsetKmh.coerceIn(-30f, 30f) else 0.0f
         return copy(
             vehicleName = vehicleName.trim().ifEmpty { "My Bike" },
             totalGears = safeGears,
@@ -124,7 +133,9 @@ data class VehicleProfile(
             tankCapacityL = safeTank,
             baselineKmL = safeBaseline,
             coolantWarnC = safeWarn,
-            gearRatiosCsv = gearRatiosCsv.trim()
+            gearRatiosCsv = gearRatiosCsv.trim(),
+            speedScale = safeScale,
+            speedOffsetKmh = safeOffset
         )
     }
 
@@ -145,6 +156,8 @@ data class VehicleProfile(
         settings.bikeFuelUnit = clean.fuelUnit.id
         settings.bikeTempUnit = clean.tempUnit.id
         settings.bikeGearRatiosCsv = clean.gearRatiosCsv
+        settings.bikeSpeedScale = clean.speedScale
+        settings.bikeSpeedOffsetKmh = clean.speedOffsetKmh
     }
 
     companion object {
@@ -182,7 +195,9 @@ data class VehicleProfile(
             speedUnit = SpeedUnit.fromId(settings.bikeSpeedUnit),
             fuelUnit = FuelUnit.fromId(settings.bikeFuelUnit),
             tempUnit = TempUnit.fromId(settings.bikeTempUnit),
-            gearRatiosCsv = settings.bikeGearRatiosCsv
+            gearRatiosCsv = settings.bikeGearRatiosCsv,
+            speedScale = settings.bikeSpeedScale,
+            speedOffsetKmh = settings.bikeSpeedOffsetKmh
         ).normalized()
     }
 }

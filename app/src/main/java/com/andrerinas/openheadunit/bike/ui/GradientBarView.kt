@@ -113,9 +113,9 @@ class GradientBarView @JvmOverloads constructor(
                 barRect.right,
                 0f,
                 intArrayOf(
-                    Color.parseColor("#0284C7"),
-                    Color.parseColor("#38BDF8"),
-                    Color.parseColor("#E0F7FF")
+                    Color.parseColor("#71717A"),
+                    Color.parseColor("#D4D4D8"),
+                    Color.parseColor("#FFFFFF")
                 ),
                 floatArrayOf(0f, 0.55f, 1f),
                 Shader.TileMode.CLAMP

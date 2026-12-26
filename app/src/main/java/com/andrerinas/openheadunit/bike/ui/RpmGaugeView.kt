@@ -108,16 +108,16 @@ class RpmGaugeView @JvmOverloads constructor(
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
-    // Color constants
-    private val colorCyan = Color.parseColor("#00E5FF")
-    private val colorIce = Color.parseColor("#D8F8FF")
-    private val colorBlue = Color.parseColor("#38BDF8")
-    private val colorAmber = Color.parseColor("#FFB300")
-    private val colorOrange = Color.parseColor("#FF6D00")
-    private val colorRedline = Color.parseColor("#FF2D55")
-    private val colorTickNormal = Color.parseColor("#CFEFFF")
-    private val colorLabel = Color.parseColor("#E2E8F0")
-    private val colorSubLabel = Color.parseColor("#7C8B9E")
+    // Color constants (monochrome stealth)
+    private val colorCyan = Color.WHITE
+    private val colorIce = Color.parseColor("#F4F4F5")
+    private val colorBlue = Color.parseColor("#D4D4D8")
+    private val colorAmber = Color.parseColor("#F59E0B")
+    private val colorOrange = Color.parseColor("#EA580C")
+    private val colorRedline = Color.parseColor("#EF4444")
+    private val colorTickNormal = Color.parseColor("#E4E4E7")
+    private val colorLabel = Color.parseColor("#E4E4E7")
+    private val colorSubLabel = Color.parseColor("#8A8A93")
 
     private val density = resources.displayMetrics.density
 

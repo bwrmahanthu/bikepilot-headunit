@@ -2,7 +2,7 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="#441422" />
+            <solid android:color="#3A1519" />
             <corners android:radius="8dp" />
             <stroke android:width="1dp" android:color="@color/bike_redline" />
         </shape>
@@ -11,7 +11,7 @@
         <shape android:shape="rectangle">
             <solid android:color="@color/bike_btn_danger_bg" />
             <corners android:radius="8dp" />
-            <stroke android:width="1dp" android:color="#88FF2D55" />
+            <stroke android:width="1dp" android:color="#88EF4444" />
         </shape>
     </item>
 </selector>
