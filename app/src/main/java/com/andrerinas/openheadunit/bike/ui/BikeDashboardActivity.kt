@@ -177,6 +177,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var clusterRpmBar: CurvedRpmBarView
     private lateinit var tvClusterSpeed: TextView
     private lateinit var tvClusterSpeedUnit: TextView
+    private lateinit var tvClusterThrottle: TextView
     private lateinit var tvClusterOdometer: TextView
     private lateinit var tvClusterTrip1: TextView
     private lateinit var tvClusterAbs: TextView
@@ -204,6 +205,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var tvDashOdo: TextView
     private lateinit var tvDashTripA: TextView
     private lateinit var tvDashBatt: TextView
+    private lateinit var tvDashThr: TextView
     private lateinit var tvTempValue: TextView
     private lateinit var tvFuelValue: TextView
     private lateinit var tvRangeValue: TextView
@@ -577,6 +579,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         clusterRpmBar = findViewById(R.id.cluster_rpm_bar)
         tvClusterSpeed = findViewById(R.id.tv_cluster_speed)
         tvClusterSpeedUnit = findViewById(R.id.tv_cluster_speed_unit)
+        tvClusterThrottle = findViewById(R.id.tv_cluster_throttle)
         tvClusterOdometer = findViewById(R.id.tv_cluster_odometer)
         tvClusterTrip1 = findViewById(R.id.tv_cluster_trip1)
         tvClusterAbs = findViewById(R.id.tv_cluster_abs)
@@ -603,6 +606,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvDashOdo = findViewById(R.id.tv_dash_odo)
         tvDashTripA = findViewById(R.id.tv_dash_trip_a)
         tvDashBatt = findViewById(R.id.tv_dash_batt)
+        tvDashThr = findViewById(R.id.tv_dash_thr)
         tvTempValue = findViewById(R.id.tv_temp_value)
         tvFuelValue = findViewById(R.id.tv_fuel_value)
         tvRangeValue = findViewById(R.id.tv_range_value)
@@ -813,6 +817,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun setupDashboardViews() {
+        rpmBarDashboard.setShowRpmReadout(false)
         findViewById<View>(R.id.card_dash_odo).setOnClickListener {
             showEditOdometerDialog()
         }
@@ -1874,10 +1879,12 @@ class BikeDashboardActivity : SurfaceActivity() {
             tvSpeedValue.text = speedStr
         }
 
-        val thrStr = "THR ${t.throttlePct.toInt()}%"
-        if (thrStr != lastThrStr) {
-            lastThrStr = thrStr
-            tvSpeedSubline.text = thrStr
+        val thrPctStr = "${t.throttlePct.toInt()}%"
+        if (thrPctStr != lastThrStr) {
+            lastThrStr = thrPctStr
+            tvDashThr.text = thrPctStr
+            tvClusterThrottle.text = thrPctStr
+            tvSpeedSubline.text = "THR $thrPctStr"
         }
 
         // Row 3: ODO | TRIP A | BATT

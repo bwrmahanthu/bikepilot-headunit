@@ -15,6 +15,7 @@
         android:layout_marginRight="6dp"
         android:layout_weight="1.15"
         android:background="@drawable/bike_card_gear_bg"
+        android:tag="bg_card_gear"
         android:gravity="center_vertical"
         android:orientation="vertical"
         android:padding="18dp">
@@ -28,7 +29,8 @@
             <FrameLayout
                 android:layout_width="56dp"
                 android:layout_height="56dp"
-                android:background="@drawable/bike_btn_icon_circle">
+                android:background="@drawable/bike_btn_icon_circle"
+                android:tag="bg_btn_icon_circle">
 
                 <ImageView
                     android:layout_width="28dp"
@@ -104,6 +106,7 @@
                 android:layout_width="62dp"
                 android:layout_height="62dp"
                 android:background="@drawable/bike_btn_icon_circle"
+                android:tag="bg_btn_icon_circle"
                 android:clickable="true"
                 android:focusable="true">
 
@@ -123,6 +126,7 @@
                 android:layout_marginLeft="24dp"
                 android:layout_marginRight="24dp"
                 android:background="@drawable/bike_btn_primary_circle"
+                android:tag="bg_btn_primary_circle"
                 android:clickable="true"
                 android:focusable="true">
 
@@ -141,6 +145,7 @@
                 android:layout_width="62dp"
                 android:layout_height="62dp"
                 android:background="@drawable/bike_btn_icon_circle"
+                android:tag="bg_btn_icon_circle"
                 android:clickable="true"
                 android:focusable="true">
 
@@ -249,6 +254,7 @@
             android:layout_width="match_parent"
             android:layout_height="38dp"
             android:background="@drawable/bike_btn_secondary"
+            android:tag="bg_btn_secondary"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"

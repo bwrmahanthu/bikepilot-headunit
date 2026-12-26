@@ -147,6 +147,7 @@
             android:layout_width="wrap_content"
             android:layout_height="30dp"
             android:background="@drawable/bike_btn_secondary"
+            android:tag="bg_btn_secondary"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"

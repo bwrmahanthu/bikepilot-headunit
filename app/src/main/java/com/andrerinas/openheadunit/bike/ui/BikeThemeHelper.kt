@@ -203,7 +203,7 @@ class BikeThemeHelper(private val context: Context) {
                 )
                 val trackStates = ColorStateList(
                     arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(COLOR_LIGHT_TEXT_PRIMARY, Color.parseColor("#CBD5E1"))
+                    intArrayOf(COLOR_LIGHT_TEXT_PRIMARY, Color.parseColor("#94A3B8"))
                 )
                 view.thumbTintList = thumbStates
                 view.trackTintList = trackStates
@@ -229,7 +229,7 @@ class BikeThemeHelper(private val context: Context) {
 
     private fun captureSnapshot(view: View): DarkSnapshot {
         val bg = view.background
-        val bgToken = matchBgToken(bg)
+        val bgToken = matchBgToken(view, bg)
         val tv = view as? TextView
         val iv = view as? ImageView
         val sw = view as? SwitchCompat
@@ -257,7 +257,22 @@ class BikeThemeHelper(private val context: Context) {
         )
     }
 
-    private fun matchBgToken(bg: Drawable?): BgToken? {
+    private fun matchBgToken(view: View, bg: Drawable?): BgToken? {
+        val tag = view.tag as? String
+        if (tag != null) {
+            when (tag) {
+                "bg_btn_primary" -> return BgToken.BTN_PRIMARY
+                "bg_btn_primary_circle" -> return BgToken.BTN_PRIMARY_CIRCLE
+                "bg_btn_secondary" -> return BgToken.BTN_SECONDARY
+                "bg_btn_icon_circle" -> return BgToken.BTN_ICON_CIRCLE
+                "bg_btn_danger" -> return BgToken.BTN_DANGER
+                "bg_card_gear" -> return BgToken.CARD_GEAR
+                "bg_chip" -> return BgToken.CHIP
+                "bg_tab_active" -> return BgToken.TAB_ACTIVE
+                "bg_tab_inactive" -> return BgToken.TAB_INACTIVE
+                "bg_tab_indicator" -> return BgToken.TAB_INDICATOR
+            }
+        }
         if (bg == null) return null
         if (bg is ColorDrawable) {
             return when (bg.color) {

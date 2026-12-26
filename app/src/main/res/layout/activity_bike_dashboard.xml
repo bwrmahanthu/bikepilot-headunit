@@ -291,6 +291,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="34dp"
                         android:background="@drawable/bike_btn_primary"
+                        android:tag="bg_btn_primary"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
@@ -322,6 +323,7 @@
                         android:layout_height="34dp"
                         android:layout_marginLeft="6dp"
                         android:background="@drawable/bike_btn_secondary"
+                        android:tag="bg_btn_secondary"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
@@ -353,6 +355,7 @@
                         android:layout_height="34dp"
                         android:layout_marginLeft="6dp"
                         android:background="@drawable/bike_btn_secondary"
+                        android:tag="bg_btn_secondary"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
@@ -386,6 +389,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="30dp"
                         android:background="@drawable/bike_btn_danger"
+                        android:tag="bg_btn_danger"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
@@ -403,6 +407,7 @@
                         android:layout_height="30dp"
                         android:layout_marginLeft="6dp"
                         android:background="@drawable/bike_btn_secondary"
+                        android:tag="bg_btn_secondary"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
@@ -420,6 +425,7 @@
                         android:layout_height="30dp"
                         android:layout_marginLeft="6dp"
                         android:background="@drawable/bike_btn_secondary"
+                        android:tag="bg_btn_secondary"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
@@ -506,6 +512,7 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="@drawable/bike_tab_active_bg"
+            android:tag="bg_tab_active"
             android:clickable="true"
             android:focusable="true">
 
@@ -514,7 +521,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="2.5dp"
                 android:layout_gravity="top"
-                android:background="@drawable/bike_tab_indicator_bar" />
+                android:background="@drawable/bike_tab_indicator_bar"
+                android:tag="bg_tab_indicator" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -553,6 +561,7 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="@drawable/bike_tab_inactive_bg"
+            android:tag="bg_tab_inactive"
             android:clickable="true"
             android:focusable="true">
 
@@ -562,6 +571,7 @@
                 android:layout_height="2.5dp"
                 android:layout_gravity="top"
                 android:background="@drawable/bike_tab_indicator_bar"
+                android:tag="bg_tab_indicator"
                 android:visibility="invisible" />
 
             <LinearLayout
@@ -601,6 +611,7 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="@drawable/bike_tab_inactive_bg"
+            android:tag="bg_tab_inactive"
             android:clickable="true"
             android:focusable="true">
 
@@ -610,6 +621,7 @@
                 android:layout_height="2.5dp"
                 android:layout_gravity="top"
                 android:background="@drawable/bike_tab_indicator_bar"
+                android:tag="bg_tab_indicator"
                 android:visibility="invisible" />
 
             <LinearLayout
@@ -649,6 +661,7 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="@drawable/bike_tab_inactive_bg"
+            android:tag="bg_tab_inactive"
             android:clickable="true"
             android:focusable="true">
 
@@ -658,6 +671,7 @@
                 android:layout_height="2.5dp"
                 android:layout_gravity="top"
                 android:background="@drawable/bike_tab_indicator_bar"
+                android:tag="bg_tab_indicator"
                 android:visibility="invisible" />
 
             <LinearLayout
@@ -697,6 +711,7 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="@drawable/bike_tab_inactive_bg"
+            android:tag="bg_tab_inactive"
             android:clickable="true"
             android:focusable="true">
 
@@ -706,6 +721,7 @@
                 android:layout_height="2.5dp"
                 android:layout_gravity="top"
                 android:background="@drawable/bike_tab_indicator_bar"
+                android:tag="bg_tab_indicator"
                 android:visibility="invisible" />
 
             <LinearLayout
@@ -745,6 +761,7 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="@drawable/bike_tab_inactive_bg"
+            android:tag="bg_tab_inactive"
             android:clickable="true"
             android:focusable="true">
 
@@ -754,6 +771,7 @@
                 android:layout_height="2.5dp"
                 android:layout_gravity="top"
                 android:background="@drawable/bike_tab_indicator_bar"
+                android:tag="bg_tab_indicator"
                 android:visibility="invisible" />
 
             <LinearLayout
@@ -793,6 +811,7 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="@drawable/bike_tab_inactive_bg"
+            android:tag="bg_tab_inactive"
             android:clickable="true"
             android:focusable="true">
 
@@ -802,6 +821,7 @@
                 android:layout_height="2.5dp"
                 android:layout_gravity="top"
                 android:background="@drawable/bike_tab_indicator_bar"
+                android:tag="bg_tab_indicator"
                 android:visibility="invisible" />
 
             <LinearLayout
@@ -841,6 +861,7 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="@drawable/bike_tab_inactive_bg"
+            android:tag="bg_tab_inactive"
             android:clickable="true"
             android:focusable="true">
 
@@ -850,6 +871,7 @@
                 android:layout_height="2.5dp"
                 android:layout_gravity="top"
                 android:background="@drawable/bike_tab_indicator_bar"
+                android:tag="bg_tab_indicator"
                 android:visibility="invisible" />
 
             <LinearLayout

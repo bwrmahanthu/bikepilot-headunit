@@ -111,6 +111,15 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
 
     // Monochrome stealth chamfered tachometer palette (matches Scram 411 mockup)
     private var lightMode: Boolean = false
+    private var showRpmReadout: Boolean = true
+
+    fun setShowRpmReadout(show: Boolean) {
+        if (this.showRpmReadout == show) return
+        this.showRpmReadout = show
+        dirty = true
+        if (width > 0 && height > 0) rebuildGeometryAndBitmap(width, height)
+        invalidate()
+    }
     private var colUnlitOuter = Color.parseColor("#161619")
     private var colUnlitInner = Color.parseColor("#0D0D10")
     private var colCrease = Color.parseColor("#242429")
@@ -201,9 +210,9 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
         barHalfH = barThickness * 0.5f
 
         val leftLabelPad = 29f * density
-        val topLabelPad = 26f * density
+        val topLabelPad = if (showRpmReadout) 26f * density else 28f * density
         val rightPad = 14f * density
-        val bottomPad = 8f * density
+        val bottomPad = if (showRpmReadout) 8f * density else 12f * density
 
         val xLeft = leftLabelPad + barHalfH
         val yTop = topLabelPad + barHalfH
@@ -550,14 +559,16 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
         activeLabelCorePaint.color = activeCol
         canvas.drawText(lt, lx, ly, activeLabelCorePaint)
 
-        // 4. Cached italic RPM numeric readout underneath horizontal run
-        val rounded = displayedRpm.toInt()
-        if (rounded != lastFormattedRpm) {
-            lastFormattedRpm = rounded
-            formattedRpmText = formatThousands(rounded)
+        // 4. Cached italic RPM numeric readout underneath horizontal run (optional)
+        if (showRpmReadout) {
+            val rounded = displayedRpm.toInt()
+            if (rounded != lastFormattedRpm) {
+                lastFormattedRpm = rounded
+                formattedRpmText = formatThousands(rounded)
+            }
+            canvas.drawText(formattedRpmText, readoutAnchorX, readoutBaselineY, rpmValuePaint)
+            canvas.drawText("RPM", readoutAnchorX + 7f * density, readoutBaselineY, rpmUnitPaint)
         }
-        canvas.drawText(formattedRpmText, readoutAnchorX, readoutBaselineY, rpmValuePaint)
-        canvas.drawText("RPM", readoutAnchorX + 7f * density, readoutBaselineY, rpmUnitPaint)
 
         if (stillAnimating) {
             ViewCompat.postInvalidateOnAnimation(this)

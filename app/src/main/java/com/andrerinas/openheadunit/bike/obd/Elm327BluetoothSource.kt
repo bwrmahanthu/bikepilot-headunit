@@ -377,35 +377,76 @@ class Elm327BluetoothSource(private val context: Context) {
         onSample: (ObdRawSample) -> Unit
     ) {
         fun has(pid: String): Boolean = supportedPids.isEmpty() || supportedPids.contains(pid)
+        var useSingleFrameSuffix = true
+        suspend fun queryFastPid(pidCmd: String): String {
+            if (useSingleFrameSuffix && pidCmd.startsWith("01") && pidCmd.length == 4) {
+                val res = sendCommand("${pidCmd}1")
+                if (res.contains("?") || res.contains("ERR", ignoreCase = true) || res.contains("FORMAT", ignoreCase = true)) {
+                    useSingleFrameSuffix = false
+                } else {
+                    return res
+                }
+            }
+            return sendCommand(pidCmd)
+        }
+
+        // Build round-robin list of secondary live PIDs (poll ONLY 1 per cycle so RPM stays razor-fast!)
+        val secondaryQueue = ArrayList<String>(24).apply {
+            add("0105"); add("0104"); add("010F"); add(if (supportedPids.contains("42")) "0142" else "ATRV")
+            add("0101")
+            if (has("0B")) add("010B")
+            if (has("0E")) add("010E")
+            if (has("06")) add("0106")
+            if (has("07")) add("0107")
+            if (has("33")) add("0133")
+            if (has("1F")) add("011F")
+            if (has("03")) add("0103")
+            if (has("44")) add("0144")
+            if (has("24")) add("0124")
+            if (has("43")) add("0143")
+            if (has("45")) add("0145")
+            if (has("5D")) add("015D")
+            if (has("2E")) add("012E")
+            if (has("14")) add("0114")
+            if (has("4C")) add("014C")
+            if (has("5C")) add("015C")
+            if (has("41")) add("0141")
+        }
+        var secIdx = 0
+        var staticLoaded = false
         var cycle = 0
         var consecutiveErrors = 0
+
         while (currentCoroutineContext().isActive && isConnected) {
             try {
-                val rawList = ArrayList<RawPidEntry>(12)
+                val rawList = ArrayList<RawPidEntry>(6)
 
-                // Fast cycle PIDs: RPM, Speed, Throttle, and MAF (for exact real-time KMPL integration).
-                val rpmRaw = sendCommand("010C")
+                // Ultra-fast core PIDs every single cycle: RPM + Speed (+ Throttle every 2nd, MAF every 3rd).
+                val rpmRaw = queryFastPid("010C")
                 val rpm = Elm327Protocol.parseRpm(rpmRaw)
                 if (rpm != null) rawList.add(RawPidEntry("010C", "Engine RPM", "$rpm rpm", Elm327Protocol.extractRawHex(rpmRaw)))
 
-                val speedRaw = sendCommand("010D")
+                val speedRaw = queryFastPid("010D")
                 val speed = Elm327Protocol.parseSpeed(speedRaw)
                 if (speed != null) rawList.add(RawPidEntry("010D", "Vehicle Speed", "$speed km/h", Elm327Protocol.extractRawHex(speedRaw)))
 
-                val throttleRaw = sendCommand("0111")
-                val throttle = Elm327Protocol.parseThrottle(throttleRaw)
-                if (throttle != null) {
-                    rawList.add(RawPidEntry("0111", "Throttle Pos", String.format(Locale.US, "%.1f%%", throttle), Elm327Protocol.extractRawHex(throttleRaw)))
+                var throttle: Float? = null
+                if (cycle % 2 == 0) {
+                    val throttleRaw = queryFastPid("0111")
+                    throttle = Elm327Protocol.parseThrottle(throttleRaw)
+                    if (throttle != null) {
+                        rawList.add(RawPidEntry("0111", "Throttle Pos", String.format(Locale.US, "%.1f%%", throttle), Elm327Protocol.extractRawHex(throttleRaw)))
+                    }
                 }
 
                 var maf: Float? = null
-                if (has("10")) {
-                    val mRaw = sendCommand("0110")
+                if (has("10") && cycle % 3 == 0) {
+                    val mRaw = queryFastPid("0110")
                     maf = Elm327Protocol.parseMaf(mRaw)
                     if (maf != null) rawList.add(RawPidEntry("0110", "MAF Airflow", String.format(Locale.US, "%.2f g/s", maf), Elm327Protocol.extractRawHex(mRaw)))
                 }
 
-                // Emit fast PIDs immediately so tachometer & speedometer feel instantaneous!
+                // Emit RPM/Speed/Throttle IMMEDIATELY before touching any secondary PID.
                 if (rawList.isNotEmpty()) {
                     consecutiveErrors = 0
                     onSample(
@@ -421,6 +462,7 @@ class Elm327BluetoothSource(private val context: Context) {
                     rawList.clear()
                 }
 
+                // Load static/history PIDs once after initial fast RPM frames are already streaming.
                 var coolant: Int? = null
                 var load: Float? = null
                 var intake: Int? = null
@@ -429,177 +471,170 @@ class Elm327BluetoothSource(private val context: Context) {
                 var milOn: Boolean? = null
                 var adv = AdvancedTelemetry()
 
-                // Fetch static/history PIDs on cycle 0 and refresh gently every 180 cycles (~1-2 min).
-                if (cycle == 0 || cycle % 180 == 0) {
+                if (!staticLoaded && cycle == 6) {
+                    staticLoaded = true
                     adv = readStaticAdvancedPids(rawList)
-                }
-
-                // Rotate secondary live PIDs across 6 cycles to keep RPM/speed/MAF crisp & responsive.
-                when (cycle % 6) {
-                    0 -> {
-                        val cRaw = sendCommand("0105")
-                        coolant = Elm327Protocol.parseCoolantTemp(cRaw)
-                        if (coolant != null) rawList.add(RawPidEntry("0105", "Coolant Temp", "$coolant °C", Elm327Protocol.extractRawHex(cRaw)))
-                        if (has("0E")) {
-                            val r = sendCommand("010E")
+                } else if (secondaryQueue.isNotEmpty()) {
+                    // Poll ONLY ONE secondary PID per cycle so the tachometer never stalls!
+                    val pid = secondaryQueue[secIdx % secondaryQueue.size]
+                    secIdx++
+                    when (pid) {
+                        "0105" -> {
+                            val r = queryFastPid("0105")
+                            coolant = Elm327Protocol.parseCoolantTemp(r)
+                            if (coolant != null) rawList.add(RawPidEntry("0105", "Coolant Temp", "$coolant °C", Elm327Protocol.extractRawHex(r)))
+                        }
+                        "0104" -> {
+                            val r = queryFastPid("0104")
+                            load = Elm327Protocol.parseEngineLoad(r)
+                            if (load != null) rawList.add(RawPidEntry("0104", "Engine Load", String.format(Locale.US, "%.1f%%", load), Elm327Protocol.extractRawHex(r)))
+                        }
+                        "010F" -> {
+                            val r = queryFastPid("010F")
+                            intake = Elm327Protocol.parseIntakeTemp(r)
+                            if (intake != null) rawList.add(RawPidEntry("010F", "Intake Temp", "$intake °C", Elm327Protocol.extractRawHex(r)))
+                        }
+                        "0142", "ATRV" -> {
+                            val vRaw = if (pid == "0142") queryFastPid("0142") else sendCommand("ATRV")
+                            voltage = Elm327Protocol.parseModuleVoltage(vRaw) ?: Elm327Protocol.parseAtrvVoltage(vRaw)
+                            if (voltage != null) {
+                                rawList.add(RawPidEntry(pid, "Battery Voltage", String.format(Locale.US, "%.1f V", voltage), vRaw.replace(">", "").trim()))
+                            }
+                        }
+                        "0101" -> {
+                            val r = queryFastPid("0101")
+                            milOn = Elm327Protocol.parseMonitorStatus(r)?.milOn
+                        }
+                        "010B" -> {
+                            val r = queryFastPid("010B")
+                            mapKpa = Elm327Protocol.parseMap(r)
+                            if (mapKpa != null) {
+                                adv = adv.copy(mapKpa = mapKpa)
+                                rawList.add(RawPidEntry("010B", "MAP Pressure", "$mapKpa kPa", Elm327Protocol.extractRawHex(r)))
+                            }
+                        }
+                        "010E" -> {
+                            val r = queryFastPid("010E")
                             val timing = Elm327Protocol.parseTimingAdvance(r)
                             if (timing != null) {
                                 adv = adv.copy(timingAdvanceDeg = timing)
                                 rawList.add(RawPidEntry("010E", "Timing Adv", String.format(Locale.US, "%.1f°", timing), Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                        if (has("03")) {
-                            val r = sendCommand("0103")
-                            val fs = BikeCalculations.decodeFuelSystemStatus(Elm327Protocol.parseFuelSystemStatus(r))
-                            if (fs != null) {
-                                adv = adv.copy(fuelSystemStatus = fs)
-                                rawList.add(RawPidEntry("0103", "Fuel System", fs, Elm327Protocol.extractRawHex(r)))
-                            }
-                        }
-                    }
-                    1 -> {
-                        val lRaw = sendCommand("0104")
-                        load = Elm327Protocol.parseEngineLoad(lRaw)
-                        if (load != null) rawList.add(RawPidEntry("0104", "Engine Load", String.format(Locale.US, "%.1f%%", load), Elm327Protocol.extractRawHex(lRaw)))
-                        if (has("06")) {
-                            val r = sendCommand("0106")
+                        "0106" -> {
+                            val r = queryFastPid("0106")
                             val stft = Elm327Protocol.parseFuelTrim(r, 0x06)
                             if (stft != null) {
                                 adv = adv.copy(stftPct = stft)
                                 rawList.add(RawPidEntry("0106", "STFT Trim", String.format(Locale.US, "%+.1f%%", stft), Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                        if (has("07")) {
-                            val r = sendCommand("0107")
+                        "0107" -> {
+                            val r = queryFastPid("0107")
                             val ltft = Elm327Protocol.parseFuelTrim(r, 0x07)
                             if (ltft != null) {
                                 adv = adv.copy(ltftPct = ltft)
                                 rawList.add(RawPidEntry("0107", "LTFT Trim", String.format(Locale.US, "%+.1f%%", ltft), Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                    }
-                    2 -> {
-                        val iRaw = sendCommand("010F")
-                        intake = Elm327Protocol.parseIntakeTemp(iRaw)
-                        if (intake != null) rawList.add(RawPidEntry("010F", "Intake Temp", "$intake °C", Elm327Protocol.extractRawHex(iRaw)))
-                        if (has("0B")) {
-                            val mapRaw = sendCommand("010B")
-                            mapKpa = Elm327Protocol.parseMap(mapRaw)
-                            if (mapKpa != null) {
-                                adv = adv.copy(mapKpa = mapKpa)
-                                rawList.add(RawPidEntry("010B", "MAP Pressure", "$mapKpa kPa", Elm327Protocol.extractRawHex(mapRaw)))
-                            }
-                        }
-                        if (has("33")) {
-                            val r = sendCommand("0133")
+                        "0133" -> {
+                            val r = queryFastPid("0133")
                             val baro = Elm327Protocol.parseBaroPressure(r)
                             if (baro != null) {
                                 adv = adv.copy(baroKpa = baro, altitudeM = BikeCalculations.estimateAltitudeMeters(baro))
                                 rawList.add(RawPidEntry("0133", "Barometric", "$baro kPa", Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                    }
-                    3 -> {
-                        val vRaw = if (supportedPids.contains("42")) sendCommand("0142") else sendCommand("ATRV")
-                        voltage = Elm327Protocol.parseModuleVoltage(vRaw) ?: Elm327Protocol.parseAtrvVoltage(vRaw)
-                        if (voltage != null) {
-                            rawList.add(
-                                RawPidEntry(
-                                    if (supportedPids.contains("42")) "0142" else "ATRV",
-                                    "Battery Voltage",
-                                    String.format(Locale.US, "%.1f V", voltage),
-                                    vRaw.replace(">", "").trim()
-                                )
-                            )
-                        }
-                        val monRaw = sendCommand("0101")
-                        milOn = Elm327Protocol.parseMonitorStatus(monRaw)?.milOn
-                        if (has("1F")) {
-                            val r = sendCommand("011F")
+                        "011F" -> {
+                            val r = queryFastPid("011F")
                             val rt = Elm327Protocol.parseEngineRunTime(r)
                             if (rt != null) {
                                 adv = adv.copy(runTimeSec = rt)
                                 rawList.add(RawPidEntry("011F", "Run Time", BikeCalculations.formatRunTime(rt), Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                    }
-                    4 -> {
-                        if (has("44")) {
-                            val r = sendCommand("0144")
+                        "0103" -> {
+                            val r = queryFastPid("0103")
+                            val fs = BikeCalculations.decodeFuelSystemStatus(Elm327Protocol.parseFuelSystemStatus(r))
+                            if (fs != null) {
+                                adv = adv.copy(fuelSystemStatus = fs)
+                                rawList.add(RawPidEntry("0103", "Fuel System", fs, Elm327Protocol.extractRawHex(r)))
+                            }
+                        }
+                        "0144" -> {
+                            val r = queryFastPid("0144")
                             val lam = Elm327Protocol.parseCommandedLambda(r)
                             if (lam != null) {
                                 adv = adv.copy(commandedLambda = lam)
                                 rawList.add(RawPidEntry("0144", "Cmd Lambda", String.format(Locale.US, "%.2f", lam), Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                        if (has("24")) {
-                            val r = sendCommand("0124")
+                        "0124" -> {
+                            val r = queryFastPid("0124")
                             val wb = Elm327Protocol.parseWidebandO2(r)
                             if (wb != null) {
                                 adv = adv.copy(widebandO2Lambda = wb.first, widebandO2VoltageV = wb.second)
                                 rawList.add(RawPidEntry("0124", "Wideband O₂", String.format(Locale.US, "%.2f λ / %.2fV", wb.first, wb.second), Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                        if (has("43")) {
-                            val r = sendCommand("0143")
+                        "0143" -> {
+                            val r = queryFastPid("0143")
                             val al = Elm327Protocol.parseAbsoluteLoad(r)
                             if (al != null) {
                                 adv = adv.copy(absLoadPct = al)
                                 rawList.add(RawPidEntry("0143", "Abs Load", String.format(Locale.US, "%.1f%%", al), Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                        if (has("45")) {
-                            val r = sendCommand("0145")
+                        "0145" -> {
+                            val r = queryFastPid("0145")
                             val rt = Elm327Protocol.parseRelativeThrottle(r)
                             if (rt != null) {
                                 adv = adv.copy(relThrottlePct = rt)
                                 rawList.add(RawPidEntry("0145", "Rel Throttle", String.format(Locale.US, "%.1f%%", rt), Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                    }
-                    5 -> {
-                        if (has("5D")) {
-                            val r = sendCommand("015D")
+                        "015D" -> {
+                            val r = queryFastPid("015D")
                             val it = Elm327Protocol.parseInjectionTiming(r)
                             if (it != null) {
                                 adv = adv.copy(injectionTimingDeg = it)
                                 rawList.add(RawPidEntry("015D", "Inj Timing", String.format(Locale.US, "%.1f°", it), Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                        if (has("2E")) {
-                            val r = sendCommand("012E")
+                        "012E" -> {
+                            val r = queryFastPid("012E")
                             val ev = Elm327Protocol.parseEvapPurge(r)
                             if (ev != null) {
                                 adv = adv.copy(evapPurgePct = ev)
                                 rawList.add(RawPidEntry("012E", "EVAP Purge", String.format(Locale.US, "%.1f%%", ev), Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                        if (has("14")) {
-                            val r = sendCommand("0114")
+                        "0114" -> {
+                            val r = queryFastPid("0114")
                             val nb = Elm327Protocol.parseNarrowbandO2(r)
                             if (nb != null) {
                                 adv = adv.copy(narrowbandO2VoltageV = nb.first, narrowbandO2TrimPct = nb.second)
                                 rawList.add(RawPidEntry("0114", "O₂ S1 Voltage", String.format(Locale.US, "%.3fV", nb.first), Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                        if (has("4C")) {
-                            val r = sendCommand("014C")
+                        "014C" -> {
+                            val r = queryFastPid("014C")
                             val ct = Elm327Protocol.parseCommandedThrottle(r)
                             if (ct != null) {
                                 adv = adv.copy(cmdThrottlePct = ct)
                                 rawList.add(RawPidEntry("014C", "Cmd Throttle", String.format(Locale.US, "%.1f%%", ct), Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                        if (has("5C")) {
-                            val r = sendCommand("015C")
+                        "015C" -> {
+                            val r = queryFastPid("015C")
                             val ot = Elm327Protocol.parseOilTemp(r)
                             if (ot != null) {
                                 adv = adv.copy(oilTempC = ot)
                                 rawList.add(RawPidEntry("015C", "Oil Temp", "$ot °C", Elm327Protocol.extractRawHex(r)))
                             }
                         }
-                        if (has("41")) {
-                            val r = sendCommand("0141")
+                        "0141" -> {
+                            val r = queryFastPid("0141")
                             val mc = Elm327Protocol.parseMonitorCycleStatus(r)
                             if (mc != null) {
                                 adv = adv.copy(monitorCycleLabel = mc)
@@ -609,17 +644,13 @@ class Elm327BluetoothSource(private val context: Context) {
                     }
                 }
 
-                if (rawList.isNotEmpty()) {
+                if (rawList.isNotEmpty() || milOn != null) {
                     consecutiveErrors = 0
                     onSample(
                         ObdRawSample(
-                            rpm = rpm,
-                            speedKmh = speed,
                             coolantTempC = coolant,
-                            throttlePct = throttle,
                             engineLoadPct = load,
                             intakeTempC = intake,
-                            mafGps = maf,
                             mapKpa = mapKpa,
                             batteryVoltageV = voltage,
                             milOn = milOn,
