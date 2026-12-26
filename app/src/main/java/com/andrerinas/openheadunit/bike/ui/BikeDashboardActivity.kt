@@ -244,6 +244,10 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var switchAutoReconnectObd: SwitchCompat
     private lateinit var switchPollEnabledOnly: SwitchCompat
     private lateinit var switchLeanAngleEnabled: SwitchCompat
+    private lateinit var tachStylePreview: HorizontalCurvedRpmBarView
+    private lateinit var tvTachStyleDesc: TextView
+    private lateinit var tachStyleButtonsRow: LinearLayout
+    private val tachStyleButtons = ArrayList<TextView>()
     private lateinit var tvFuelCalStatus: TextView
     private var lastAlertLevel: ShiftAlertLevel = ShiftAlertLevel.NONE
     private var lastWarmupVis: Int = View.GONE
@@ -534,6 +538,8 @@ class BikeDashboardActivity : SurfaceActivity() {
         themeHelper.applyTree(bikeRoot, light, themeSkipIds)
         rpmBarDashboard.setLightMode(light)
         clusterRpmBar.setLightMode(light)
+        tachStylePreview.setLightMode(light)
+        refreshTachStyleButtonStyles()
         chartRpm.setLightMode(light)
         chartSpeed.setLightMode(light)
         chartTemp.setLightMode(light)
@@ -749,6 +755,9 @@ class BikeDashboardActivity : SurfaceActivity() {
         switchAutoReconnectObd = findViewById(R.id.switch_auto_reconnect_obd)
         switchPollEnabledOnly = findViewById(R.id.switch_poll_enabled_only)
         switchLeanAngleEnabled = findViewById(R.id.switch_lean_angle_enabled)
+        tachStylePreview = findViewById(R.id.tach_style_preview)
+        tvTachStyleDesc = findViewById(R.id.tv_tach_style_desc)
+        tachStyleButtonsRow = findViewById(R.id.tach_style_buttons_row)
         tvFuelCalStatus = findViewById(R.id.tv_fuel_cal_status)
     }
 
@@ -897,6 +906,8 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun setupDashboardViews() {
+        val style = TachometerStyle.fromId(settings.bikeTachStyle)
+        rpmBarDashboard.setStyle(style)
         rpmBarDashboard.setShowRpmReadout(true)
         findViewById<View>(R.id.card_dash_odo).setOnClickListener {
             showEditOdometerDialog()
@@ -915,6 +926,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun setupClusterViews() {
+        clusterRpmBar.setStyle(TachometerStyle.fromId(settings.bikeTachStyle))
         clusterRpmBar.setProfile(currentProfile.topRpm, currentProfile.amberRpm, currentProfile.redlineRpm)
 
         findViewById<View>(R.id.cell_cluster_odometer).setOnClickListener {
@@ -1230,6 +1242,7 @@ class BikeDashboardActivity : SurfaceActivity() {
                 tvPerfLean.text = "OFF"
             }
         }
+        setupTachStylePicker()
         findViewById<View>(R.id.btn_fillup_calibrate).setOnClickListener { showFillUpDialog() }
         findViewById<View>(R.id.btn_service_tracker).setOnClickListener { showServiceTrackerDialog() }
         findViewById<View>(R.id.btn_ride_history).setOnClickListener { showRideHistoryDialog() }
@@ -2177,9 +2190,62 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvTopVehicle.text = profile.vehicleName
         rpmBarDashboard.setProfile(profile.topRpm, profile.amberRpm, profile.redlineRpm)
         clusterRpmBar.setProfile(profile.topRpm, profile.amberRpm, profile.redlineRpm)
+        tachStylePreview.setProfile(profile.topRpm, profile.amberRpm, profile.redlineRpm)
         val unitLabel = BikeCalculations.speedUnitLabel(profile.speedUnit)
         tvSpeedUnit.text = unitLabel
         tvClusterSpeedUnit.text = unitLabel
+    }
+
+    private fun setupTachStylePicker() {
+        val currentStyle = TachometerStyle.fromId(settings.bikeTachStyle)
+        tachStylePreview.setShowRpmReadout(true)
+        tachStylePreview.setProfile(currentProfile.topRpm, currentProfile.amberRpm, currentProfile.redlineRpm)
+        tachStylePreview.setStyle(currentStyle)
+        tachStylePreview.setRpm((currentProfile.topRpm * 0.74f).toInt(), animate = false)
+        tvTachStyleDesc.text = currentStyle.subtitle
+
+        tachStyleButtonsRow.removeAllViews()
+        tachStyleButtons.clear()
+        val margin = (2.5f * resources.displayMetrics.density).toInt()
+        for (style in TachometerStyle.entries) {
+            val btn = TextView(this).apply {
+                text = style.shortLabel
+                textSize = 9.4f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                maxLines = 1
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    setMargins(margin, 0, margin, 0)
+                }
+                setOnClickListener {
+                    settings.bikeTachStyle = style.id
+                    clusterRpmBar.setStyle(style)
+                    rpmBarDashboard.setStyle(style)
+                    tachStylePreview.setStyle(style)
+                    tvTachStyleDesc.text = style.subtitle
+                    tachStylePreview.pulseDemo((currentProfile.topRpm * 0.78f).toInt())
+                    refreshTachStyleButtonStyles()
+                }
+            }
+            tachStyleButtons.add(btn)
+            tachStyleButtonsRow.addView(btn)
+        }
+        refreshTachStyleButtonStyles()
+    }
+
+    private fun refreshTachStyleButtonStyles() {
+        val activeId = settings.bikeTachStyle
+        for (i in tachStyleButtons.indices) {
+            val btn = tachStyleButtons[i]
+            val style = TachometerStyle.entries.getOrNull(i) ?: continue
+            val isActive = style.id == activeId
+            btn.tag = if (isActive) "bg_btn_primary" else "bg_btn_secondary"
+            val bg = if (isActive) themeHelper.btnPrimaryBg(isLightMode) else themeHelper.btnSecondaryBg(isLightMode)
+            btn.background = bg.constantState?.newDrawable()?.mutate() ?: bg
+            btn.setTextColor(if (isActive) themeHelper.btnPrimaryText(isLightMode) else themeHelper.textPrimary(isLightMode))
+        }
     }
 
     private fun renderTelemetry(t: BikeTelemetry, profile: VehicleProfile) {

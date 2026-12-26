@@ -3690,6 +3690,11 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean("bike-lean-angle-enabled", false)
         set(value) { prefs.edit().putBoolean("bike-lean-angle-enabled", value).apply() }
 
+    /** Selected tachometer design (0=OLED Blades, 1=Plasma, 2=MotoGP LED, 3=Twin Rail, 4=Aero Sweep). */
+    var bikeTachStyle: Int
+        get() = prefs.getInt("bike-tach-style", 0)
+        set(value) { prefs.edit().putInt("bike-tach-style", value).apply() }
+
     var bikeAdvancedClusterPidsCsv: String
         get() = prefs.getString("bike-adv-cluster-pids", "__ALL__") ?: "__ALL__"
         set(value) { prefs.edit().putString("bike-adv-cluster-pids", value).apply() }
