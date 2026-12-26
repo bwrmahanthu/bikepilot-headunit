@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -65,3 +65,28 @@ jobs:
           name: bikepilot-headunit-debug
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish latest-debug GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK_PATH="$(ls app/build/outputs/apk/github/debug/*.apk | head -n 1)"
+          if [ -z "$APK_PATH" ]; then
+            echo "No APK found to publish"
+            exit 1
+          fi
+          cp "$APK_PATH" bikepilot-headunit-debug.apk
+          if gh release view latest-debug >/dev/null 2>&1; then
+            gh release upload latest-debug bikepilot-headunit-debug.apk --clobber
+            gh release edit latest-debug \
+              --title "Latest Debug Build (${GITHUB_SHA::7})" \
+              --notes "Automated debug APK built from \`main\` commit \`${GITHUB_SHA}\`." \
+              --target "$GITHUB_SHA" \
+              --prerelease
+          else
+            gh release create latest-debug bikepilot-headunit-debug.apk \
+              --title "Latest Debug Build (${GITHUB_SHA::7})" \
+              --notes "Automated debug APK built from \`main\` commit \`${GITHUB_SHA}\`." \
+              --target "$GITHUB_SHA" \
+              --prerelease
+          fi
