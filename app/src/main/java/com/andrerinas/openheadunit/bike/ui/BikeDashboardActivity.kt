@@ -1741,13 +1741,14 @@ class BikeDashboardActivity : SurfaceActivity() {
             aaHostContainer.visibility = View.VISIBLE
             updateAaContainerLayout(tab)
             if (tab == Tab.NAVIGATION) {
-                projectionController.setFitMode(navigationFitMode)
                 projectionController.setVideoContentMarginsEnabled(true)
+                projectionController.setFitMode(navigationFitMode)
                 updateFitModeChip(navigationFitMode)
             } else {
-                // DASHBOARD split view always uses CONTAIN + zero margins so nothing clips.
-                projectionController.setVideoContentMarginsEnabled(false)
-                projectionController.setFitMode(Settings.VideoFitMode.CONTAIN)
+                // DASHBOARD uses COVER + UpdateUiConfigRequest margins to eliminate top/bottom
+                // black bars and enlarge AA text while keeping UI inward and touch aligned.
+                projectionController.setVideoContentMarginsEnabled(true)
+                projectionController.setFitMode(Settings.VideoFitMode.COVER)
             }
             projectionController.setProjectionVisible(true)
             aaHostContainer.bringToFront()
@@ -1802,9 +1803,9 @@ class BikeDashboardActivity : SurfaceActivity() {
             val padV = (4f * d).toInt()
             val gap = (4f * d).toInt()
             lp.width = if (totalW > 0) {
-                ((totalW - padL - padR - gap) * 0.56f).toInt()
+                ((totalW - padL - padR - gap) * 0.60f).toInt()
             } else {
-                (420f * d).toInt()
+                (470f * d).toInt()
             }
             lp.height = ViewGroup.LayoutParams.MATCH_PARENT
             lp.gravity = Gravity.END or Gravity.CENTER_VERTICAL

@@ -288,7 +288,7 @@ class HorizontalCurvedRpmBarView @JvmOverloads constructor(
 
         // Center RPM readout cleanly inside the empty space below the horizontal run
         // with generous clearance from "RPM x 1000" on the left and the card bottom edge.
-        readoutAnchorX = xLeft + (xRight - xLeft) * 0.62f
+        readoutAnchorX = xLeft + (xRight - xLeft) * 0.66f
         val bandTop = yTop + barHalfH
         val bandBottom = (h - 7f * density).coerceAtLeast(bandTop + 26f * density)
         val bandH = bandBottom - bandTop
