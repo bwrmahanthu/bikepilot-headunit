@@ -87,10 +87,13 @@ class BikeTelemetryRepositoryTest {
         assertEquals(0f, settings.bikeTrip2Km, 0.001f)
         assertEquals(2500.5f, repo.telemetry.value.odometerKm, 0.001f)
 
-        // resetTrip delegates to resetTrip1 without clobbering odometer
-        fakeNow = 5000L
-        repo.resetTrip()
-        assertEquals(0f, repo.telemetry.value.tripDistanceKm, 0.001f)
-        assertEquals(2500.5f, repo.telemetry.value.odometerKm, 0.001f)
+        // resetTrip delegates to resetTrip1 without clobbering odometer or saved AVG fuel
+        settings.bikeAvgFuelKmL = 29.4f
+        val repoWithAvg = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { fakeNow })
+        repoWithAvg.resetTrip()
+        assertEquals(0f, repoWithAvg.telemetry.value.tripDistanceKm, 0.001f)
+        assertEquals(2500.5f, repoWithAvg.telemetry.value.odometerKm, 0.001f)
+        assertEquals(29.4f, repoWithAvg.telemetry.value.avgFuelKmL, 0.01f)
+        assertEquals(29.4f, settings.bikeAvgFuelKmL, 0.01f)
     }
 }

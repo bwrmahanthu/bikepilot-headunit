@@ -168,6 +168,14 @@ class BikeTelemetryRepository(
                 wantedHex.add(code.substring(2).uppercase(java.util.Locale.US))
             }
         }
+        // Always poll secondary PIDs assigned to Dashboard / Cluster customizable gear slots
+        for (slotName in listOf(settings.bikeDashGearSlot, settings.bikeClusterGearSlot)) {
+            val item = AdvancedPidItem.entries.firstOrNull { it.name == slotName } ?: continue
+            val code = item.pidCode.removeSuffix("*")
+            if (code.startsWith("01") && code.length == 4) {
+                wantedHex.add(code.substring(2).uppercase(java.util.Locale.US))
+            }
+        }
         bluetoothSource.secondaryPidFilter = { pid -> pid.uppercase(java.util.Locale.US) in wantedHex }
     }
 
@@ -501,9 +509,9 @@ class BikeTelemetryRepository(
         resetTrip1()
     }
 
-    /** Resets Trip 1 distance, fuel consumed, peak readings, and session timer. */
+    /** Resets Trip 1 distance, peak readings, and session timer while preserving AVG fuel. */
     fun resetTrip1() {
-        synchronized(stateLock) {
+        val preservedAvgKmL = synchronized(stateLock) {
             tripDistanceKm = 0f
             lastFlushedTrip1Km = 0f
             settings.bikeTrip1Km = 0f
@@ -517,15 +525,15 @@ class BikeTelemetryRepository(
             rideStartDistKm = 0f
             rideStartFuelL = 0f
             rideSavedForSession = false
-            fuelEmaKmL = 0f
-            lastFlushedFuelEmaKmL = 0f
-            settings.bikeFuelEmaKmL = 0f
-            avgFuelKmL = 0f
-            lastFlushedAvgFuelKmL = 0f
-            settings.bikeAvgFuelKmL = 0f
+            if (fuelEmaKmL <= 0f && avgFuelKmL > 0f) {
+                fuelEmaKmL = avgFuelKmL
+                lastFlushedFuelEmaKmL = fuelEmaKmL
+                settings.bikeFuelEmaKmL = fuelEmaKmL
+            }
             val now = nowMs()
             sessionStartMs = now
             persistDistancesLocked(now, force = true)
+            avgFuelKmL
         }
         _telemetry.value = _telemetry.value.copy(
             tripDistanceKm = 0f,
@@ -534,9 +542,9 @@ class BikeTelemetryRepository(
             maxSpeedKmh = 0,
             peakTempC = 0,
             sessionElapsedSec = 0L,
-            avgFuelKmL = 0f,
+            avgFuelKmL = preservedAvgKmL,
             estimatedRangeKm = BikeCalculations.estimateRangeKm(
-                _profile.value.baselineKmL,
+                if (preservedAvgKmL > 0f) preservedAvgKmL else _profile.value.baselineKmL,
                 _profile.value.tankCapacityL,
                 0f
             )

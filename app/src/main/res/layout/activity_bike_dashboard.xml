@@ -630,57 +630,7 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Tab 2: ADVANCED CLUSTER -->
-        <FrameLayout
-            android:id="@+id/tab_adv_cluster"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@drawable/bike_tab_inactive_bg"
-            android:tag="bg_tab_inactive"
-            android:clickable="true"
-            android:focusable="true">
-
-            <View
-                android:id="@+id/tab_ind_adv_cluster"
-                android:layout_width="match_parent"
-                android:layout_height="2.5dp"
-                android:layout_gravity="top"
-                android:background="@drawable/bike_tab_indicator_bar"
-                android:tag="bg_tab_indicator"
-                android:visibility="invisible" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingLeft="2dp"
-                android:paddingRight="2dp">
-
-                <ImageView
-                    android:id="@+id/tab_icon_adv_cluster"
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/bike_ic_adv_cluster"
-                    app:tint="@color/bike_text_muted" />
-
-                <TextView
-                    android:id="@+id/tab_label_adv_cluster"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="4dp"
-                    android:maxLines="1"
-                    android:text="@string/bike_tab_adv_cluster"
-                    android:textColor="@color/bike_text_muted"
-                    android:textSize="8.5sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-            </LinearLayout>
-        </FrameLayout>
-
-        <!-- Tab 3: NAVIGATION -->
+        <!-- Tab 2: NAVIGATION -->
         <FrameLayout
             android:id="@+id/tab_navigation"
             android:layout_width="0dp"
@@ -723,6 +673,56 @@
                     android:layout_marginLeft="4dp"
                     android:maxLines="1"
                     android:text="@string/bike_tab_navigation"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Tab 3: ADVANCED CLUSTER -->
+        <FrameLayout
+            android:id="@+id/tab_adv_cluster"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bike_tab_inactive_bg"
+            android:tag="bg_tab_inactive"
+            android:clickable="true"
+            android:focusable="true">
+
+            <View
+                android:id="@+id/tab_ind_adv_cluster"
+                android:layout_width="match_parent"
+                android:layout_height="2.5dp"
+                android:layout_gravity="top"
+                android:background="@drawable/bike_tab_indicator_bar"
+                android:tag="bg_tab_indicator"
+                android:visibility="invisible" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="2dp"
+                android:paddingRight="2dp">
+
+                <ImageView
+                    android:id="@+id/tab_icon_adv_cluster"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_adv_cluster"
+                    app:tint="@color/bike_text_muted" />
+
+                <TextView
+                    android:id="@+id/tab_label_adv_cluster"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:maxLines="1"
+                    android:text="@string/bike_tab_adv_cluster"
                     android:textColor="@color/bike_text_muted"
                     android:textSize="8.5sp"
                     android:textStyle="bold"

@@ -73,16 +73,25 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/cell_cluster_gear"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
+                android:clickable="true"
+                android:focusable="true"
                 android:gravity="center"
-                android:orientation="horizontal">
+                android:minWidth="80dp"
+                android:minHeight="40dp"
+                android:orientation="horizontal"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp">
 
                 <TextView
+                    android:id="@+id/tv_cluster_gear_label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:letterSpacing="0.08"
+                    android:maxLines="1"
                     android:text="@string/bike_gear_short"
                     android:textColor="#6E7781"
                     android:textSize="12sp"
@@ -95,6 +104,7 @@
                     android:layout_marginLeft="10dp"
                     android:fontFeatureSettings="tnum"
                     android:includeFontPadding="false"
+                    android:maxLines="1"
                     android:text="N"
                     android:textColor="#F1F5F9"
                     android:textSize="34sp"
