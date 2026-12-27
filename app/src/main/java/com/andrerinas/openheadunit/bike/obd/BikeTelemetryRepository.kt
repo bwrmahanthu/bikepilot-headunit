@@ -947,8 +947,8 @@ class BikeTelemetryRepository(
             if (speedInt > maxSpeedKmh) maxSpeedKmh = speedInt
             if (coolant > peakTempC) peakTempC = coolant
 
-            // Match gear against RAW OBD-II wheel speed with shift-skew guard + 2-sample debounce.
-            val rapidRpmDelta = lastGearRpm > 0 && kotlin.math.abs(rpm - lastGearRpm) > 350
+            // Match gear ONLY on fresh back-to-back RPM+Speed pairs to eliminate stale-speed skew during hard pulls.
+            val freshGearPair = sample.rpm != null && rawSpeedKmh != null
             lastGearRpm = rpm
             val gear = when {
                 wheelRawSpeed < 4.0f || rpm < 800 -> {
@@ -956,7 +956,7 @@ class BikeTelemetryRepository(
                     lastGearCandidateCount = 0
                     0
                 }
-                rapidRpmDelta && lastGear in 1..profile.totalGears -> lastGear
+                !freshGearPair && lastGear in 1..profile.totalGears -> lastGear
                 else -> {
                     val est = BikeCalculations.estimateGear(rpm, wheelRawSpeed, profile, lastGear)
                     if (lastGear == 0 || est == lastGear) {
@@ -964,13 +964,9 @@ class BikeTelemetryRepository(
                         lastGearCandidateCount = 0
                         est
                     } else if (est == lastGearCandidate) {
-                        lastGearCandidateCount++
-                        if (lastGearCandidateCount >= 2) {
-                            lastGearCandidateCount = 0
-                            est
-                        } else {
-                            lastGear
-                        }
+                        // Switch immediately on the 2nd agreeing fresh RPM+Speed pair (snappy shifts, glitch-free).
+                        lastGearCandidateCount = 0
+                        est
                     } else {
                         lastGearCandidate = est
                         lastGearCandidateCount = 1
