@@ -3720,6 +3720,16 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean("bike-dynamic-cold-redline", true)
         set(value) { prefs.edit().putBoolean("bike-dynamic-cold-redline", value).apply() }
 
+    /** Shows the compact ECO hints bar on the Dashboard speed card. */
+    var bikeDashEcoBarEnabled: Boolean
+        get() = prefs.getBoolean("bike-dash-eco-bar-enabled", true)
+        set(value) { prefs.edit().putBoolean("bike-dash-eco-bar-enabled", value).apply() }
+
+    /** Shows the ECO hints bar on the Cluster screen. */
+    var bikeClusterEcoBarEnabled: Boolean
+        get() = prefs.getBoolean("bike-cluster-eco-bar-enabled", true)
+        set(value) { prefs.edit().putBoolean("bike-cluster-eco-bar-enabled", value).apply() }
+
     /** Lowest valid battery voltage observed during the last detected engine cranking event. */
     var bikeLastCrankMinVolt: Float
         get() = prefs.getFloat("bike-last-crank-min-volt", 0f)

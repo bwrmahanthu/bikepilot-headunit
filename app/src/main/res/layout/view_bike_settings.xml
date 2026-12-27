@@ -1655,6 +1655,43 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switch_dash_eco_bar"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Dashboard ECO Bar"
+                    android:textColor="@color/bike_text_secondary"
+                    android:textSize="10sp"
+                    android:thumb="@drawable/bike_switch_thumb"
+                    app:switchPadding="6dp"
+                    app:thumbTint="@color/bike_switch_thumb_tint"
+                    app:track="@drawable/bike_switch_track"
+                    app:trackTint="@color/bike_switch_track_tint" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switch_cluster_eco_bar"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="12dp"
+                    android:layout_weight="1"
+                    android:text="Cluster ECO Bar"
+                    android:textColor="@color/bike_text_secondary"
+                    android:textSize="10sp"
+                    android:thumb="@drawable/bike_switch_thumb"
+                    app:switchPadding="6dp"
+                    app:thumbTint="@color/bike_switch_thumb_tint"
+                    app:track="@drawable/bike_switch_track"
+                    app:trackTint="@color/bike_switch_track_tint" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="32dp"
                 android:layout_marginTop="8dp"
                 android:orientation="horizontal">

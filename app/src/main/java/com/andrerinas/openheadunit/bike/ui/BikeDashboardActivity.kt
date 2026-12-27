@@ -260,6 +260,8 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var switchLeanAngleEnabled: SwitchCompat
     private lateinit var switchShiftLights: SwitchCompat
     private lateinit var switchColdRedline: SwitchCompat
+    private lateinit var switchDashEcoBar: SwitchCompat
+    private lateinit var switchClusterEcoBar: SwitchCompat
     private lateinit var tachStylePreview: HorizontalCurvedRpmBarView
     private lateinit var tvTachStyleDesc: TextView
     private lateinit var btnTachTargetCluster: TextView
@@ -911,6 +913,8 @@ class BikeDashboardActivity : SurfaceActivity() {
         switchLeanAngleEnabled = findViewById(R.id.switch_lean_angle_enabled)
         switchShiftLights = findViewById(R.id.switch_shift_lights)
         switchColdRedline = findViewById(R.id.switch_cold_redline)
+        switchDashEcoBar = findViewById(R.id.switch_dash_eco_bar)
+        switchClusterEcoBar = findViewById(R.id.switch_cluster_eco_bar)
         tachStylePreview = findViewById(R.id.tach_style_preview)
         tvTachStyleDesc = findViewById(R.id.tv_tach_style_desc)
         btnTachTargetCluster = findViewById(R.id.btn_tach_target_cluster)
@@ -1075,6 +1079,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         findViewById<View>(R.id.card_dash_odo).setOnClickListener {
             showEditOdometerDialog()
         }
+        dashEcoIndicator.visibility = if (settings.bikeDashEcoBarEnabled) View.VISIBLE else View.GONE
         cardDashGear.setOnClickListener {
             showGearSlotPickerDialog(isCluster = false)
         }
@@ -1103,6 +1108,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         findViewById<View>(R.id.cell_cluster_odometer).setOnClickListener {
             showEditOdometerDialog()
         }
+        clusterEcoIndicator.visibility = if (settings.bikeClusterEcoBarEnabled) View.VISIBLE else View.GONE
         cellClusterGear.setOnClickListener {
             showGearSlotPickerDialog(isCluster = true)
         }
@@ -1427,6 +1433,18 @@ class BikeDashboardActivity : SurfaceActivity() {
             settings.bikeDynamicColdRedline = isChecked
             lastEffectiveTopRpm = 0
             renderTelemetry(latestTelemetry, currentProfile)
+        }
+        switchDashEcoBar.isChecked = settings.bikeDashEcoBarEnabled
+        switchDashEcoBar.setOnCheckedChangeListener { _, isChecked ->
+            settings.bikeDashEcoBarEnabled = isChecked
+            dashEcoIndicator.visibility = if (isChecked) View.VISIBLE else View.GONE
+            if (isChecked) renderTelemetry(latestTelemetry, currentProfile)
+        }
+        switchClusterEcoBar.isChecked = settings.bikeClusterEcoBarEnabled
+        switchClusterEcoBar.setOnCheckedChangeListener { _, isChecked ->
+            settings.bikeClusterEcoBarEnabled = isChecked
+            clusterEcoIndicator.visibility = if (isChecked) View.VISIBLE else View.GONE
+            if (isChecked) renderTelemetry(latestTelemetry, currentProfile)
         }
         setupTachStylePicker()
         findViewById<View>(R.id.btn_fillup_calibrate).setOnClickListener { showFillUpDialog() }
@@ -2709,7 +2727,9 @@ class BikeDashboardActivity : SurfaceActivity() {
         // --- TAB-GATED: DASHBOARD ---
         if (activeTab == Tab.DASHBOARD) {
             rpmBarDashboard.setRpm(t.rpm)
-            dashEcoIndicator.updateEco(t.ecoPct, t.ecoState, t.ecoHint)
+            if (settings.bikeDashEcoBarEnabled) {
+                dashEcoIndicator.updateEco(t.ecoPct, t.ecoState, t.ecoHint)
+            }
 
             val (dashMode, dashLabel, dashVal) = resolveSlotDisplay(settings.bikeDashGearSlot, t, profile)
             if (dashMode != lastDashSlotMode) {
@@ -2840,7 +2860,9 @@ class BikeDashboardActivity : SurfaceActivity() {
         if (activeTab == Tab.CLUSTER) {
             clusterRpmBar.setRpm(t.rpm)
             clusterShiftLights.setRpm(t.rpm)
-            clusterEcoIndicator.updateEco(t.ecoPct, t.ecoState, t.ecoHint)
+            if (settings.bikeClusterEcoBarEnabled) {
+                clusterEcoIndicator.updateEco(t.ecoPct, t.ecoState, t.ecoHint)
+            }
 
             val cSpeedStr = BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)
             if (cSpeedStr != lastClusterSpeedStr) {
