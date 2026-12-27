@@ -8,6 +8,7 @@ import android.graphics.Outline
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
@@ -27,21 +28,21 @@ import com.andrerinas.openheadunit.utils.AppLog
 import com.andrerinas.openheadunit.utils.HeadUnitScreenConfig
 import com.andrerinas.openheadunit.utils.Settings
 import com.andrerinas.openheadunit.view.IProjectionView
+import com.andrerinas.openheadunit.view.ProjectionView
 import com.andrerinas.openheadunit.view.TextureProjectionView
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
- * Owns a single persistent [TextureProjectionView] and [EmbeddedTouchOverlayView] inside
+ * Owns a single persistent projection view ([TextureProjectionView] or hardware-overlay
+ * [ProjectionView] based on [Settings.viewMode]) and [EmbeddedTouchOverlayView] inside
  * [hostContainer] so the Android Auto [Surface] stays alive across tab switches
  * (DASHBOARD split-screen <-> NAVIGATION fullscreen <-> hidden tabs).
  *
  * Important invariants:
  * - Sets `appliesProjectionScale = false` and never calls `HeadUnitScreenConfig.updateSurfaceDimensions()`.
- * - Applies a centered `CONTAIN` [Matrix] transform on [projectionView] whenever either the view
- *   bounds or video dimensions change.
- * - Matches touch coordinates with [EmbeddedTouchOverlayView] using the same `CONTAIN` geometry.
- * - Attaches via [IProjectionView.Callbacks] so [TextureProjectionView]'s own SurfaceTextureListener
- *   telemetry remains intact.
+ * - Uses `CONTAIN` or `COVER` geometry matched identically with [EmbeddedTouchOverlayView].
+ * - Attaches via [IProjectionView.Callbacks] so the underlying view's telemetry remains intact.
  */
 class EmbeddedProjectionController(
     private val context: Context,
@@ -49,9 +50,27 @@ class EmbeddedProjectionController(
     private val onLegacyProjectionRequested: (() -> Unit)? = null
 ) {
 
-    val projectionView: TextureProjectionView = TextureProjectionView(context).apply {
-        appliesProjectionScale = false
+    val useSurfaceView: Boolean = try {
+        App.provide(context).settings.viewMode == Settings.ViewMode.SURFACE
+    } catch (_: Throwable) {
+        false
     }
+
+    private val textureView: TextureProjectionView? = if (!useSurfaceView) {
+        TextureProjectionView(context).apply {
+            appliesProjectionScale = false
+        }
+    } else null
+
+    private val surfaceView: ProjectionView? = if (useSurfaceView) {
+        ProjectionView(context).apply {
+            ownsDecoder = false
+            appliesProjectionScale = false
+        }
+    } else null
+
+    val projectionView: View = textureView ?: surfaceView!!
+    private val projectionIView: IProjectionView = textureView ?: surfaceView!!
 
     val touchOverlayView: EmbeddedTouchOverlayView = EmbeddedTouchOverlayView(context).apply {
         fitMode = Settings.VideoFitMode.CONTAIN
@@ -105,15 +124,15 @@ class EmbeddedProjectionController(
     private val surfaceCallbacks = object : IProjectionView.Callbacks {
         override fun onSurfaceCreated(surface: Surface) {
             if (isDestroyed) return
-            AppLog.i("EmbeddedProjectionController: surface created")
-            bindSurfaceIfNeeded(surface, projectionView.videoSurfaceKind)
+            AppLog.i("EmbeddedProjectionController: surface created (${if (useSurfaceView) "SURFACE" else "TEXTURE"})")
+            bindSurfaceIfNeeded(surface, projectionIView.videoSurfaceKind)
             applyContainTransform()
         }
 
         override fun onSurfaceChanged(surface: Surface, width: Int, height: Int, kind: VideoSurfaceKind) {
             if (isDestroyed) return
             AppLog.i("EmbeddedProjectionController: surface changed ${width}x$height ($kind)")
-            if (width > 0 && height > 0) {
+            if (!useSurfaceView && width > 0 && height > 0) {
                 viewWidth = width
                 viewHeight = height
             }
@@ -144,13 +163,15 @@ class EmbeddedProjectionController(
             ViewGroup.LayoutParams.MATCH_PARENT
         )
         // Insert at bottom so any idle/disconnected overlay defined in hostContainer XML renders above.
+        hostContainer.clipChildren = true
         hostContainer.addView(projectionView, 0, lp)
         hostContainer.addView(touchOverlayView, 1, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        projectionView.addOnLayoutChangeListener(layoutChangeListener)
-        projectionView.addCallback(surfaceCallbacks)
+        AppLog.i("EmbeddedProjectionController: mounted ${if (useSurfaceView) "ProjectionView (SurfaceView)" else "TextureProjectionView"}")
+        hostContainer.addOnLayoutChangeListener(layoutChangeListener)
+        projectionIView.addCallback(surfaceCallbacks)
         registerDimensionsListener()
         syncCurrentVideoDimensions()
     }
@@ -162,7 +183,7 @@ class EmbeddedProjectionController(
         syncCurrentVideoDimensions()
         val surface = boundSurface
         if (surface != null && surface.isValid) {
-            bindSurfaceIfNeeded(surface, projectionView.videoSurfaceKind)
+            bindSurfaceIfNeeded(surface, projectionIView.videoSurfaceKind)
         }
         applyContainTransform()
         ensureVideoFocusIfConnected()
@@ -184,8 +205,8 @@ class EmbeddedProjectionController(
         if (isDestroyed) return
         isDestroyed = true
         mainHandler.removeCallbacksAndMessages(null)
-        projectionView.removeOnLayoutChangeListener(layoutChangeListener)
-        projectionView.removeCallback(surfaceCallbacks)
+        hostContainer.removeOnLayoutChangeListener(layoutChangeListener)
+        projectionIView.removeCallback(surfaceCallbacks)
         unregisterDimensionsListener()
         boundSurface?.let {
             detachBoundSurfaceIfMatching(it, "EmbeddedProjectionController destroyed")
@@ -217,10 +238,10 @@ class EmbeddedProjectionController(
         }
     }
 
-    /** Clips [hostContainer] (and its live AA video surface) to rounded corners on API 21+. */
+    /** Clips [hostContainer] (and its live AA video surface) to rounded corners on API 21+ (TextureView only). */
     fun setCornerRadiusDp(dp: Float) {
         val clamped = dp.coerceAtLeast(0f)
-        cornerRadiusPx = clamped * context.resources.displayMetrics.density
+        cornerRadiusPx = if (useSurfaceView) 0f else clamped * context.resources.displayMetrics.density
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             if (cornerRadiusPx > 0f) {
                 val radius = cornerRadiusPx
@@ -406,14 +427,15 @@ class EmbeddedProjectionController(
         touchOverlayView.marginWidth = 0f
         touchOverlayView.marginHeight = 0f
         touchOverlayView.fitMode = fitMode
-        projectionView.setVideoSize(width, height)
+        projectionIView.setVideoSize(width, height)
+        surfaceView?.setBufferSize(width, height)
         AapService.updateAaNegotiatedSize(width, height)
         applyContainTransform()
     }
 
     private fun applyContainTransform() {
-        val vw = (if (viewWidth > 0) viewWidth else projectionView.width).toFloat()
-        val vh = (if (viewHeight > 0) viewHeight else projectionView.height).toFloat()
+        val vw = (if (viewWidth > 0) viewWidth else hostContainer.width).toFloat()
+        val vh = (if (viewHeight > 0) viewHeight else hostContainer.height).toFloat()
         val cw = videoWidth.toFloat()
         val ch = videoHeight.toFloat()
         if (vw <= 0f || vh <= 0f || cw <= 0f || ch <= 0f) return
@@ -439,10 +461,31 @@ class EmbeddedProjectionController(
             scaleY = viewRatio / videoRatio
         }
 
-        transformMatrix.reset()
-        transformMatrix.setScale(scaleX, scaleY, vw / 2f, vh / 2f)
-        projectionView.setTransform(transformMatrix)
-        projectionView.invalidate()
+        if (textureView != null) {
+            transformMatrix.reset()
+            transformMatrix.setScale(scaleX, scaleY, vw / 2f, vh / 2f)
+            textureView.setTransform(transformMatrix)
+            textureView.invalidate()
+        } else if (surfaceView != null) {
+            val targetW = (vw * scaleX).roundToInt().coerceAtLeast(1)
+            val targetH = (vh * scaleY).roundToInt().coerceAtLeast(1)
+            val lp = surfaceView.layoutParams as? FrameLayout.LayoutParams
+                ?: FrameLayout.LayoutParams(targetW, targetH)
+            if (lp.width != targetW || lp.height != targetH || lp.gravity != Gravity.CENTER) {
+                lp.width = targetW
+                lp.height = targetH
+                lp.gravity = Gravity.CENTER
+                surfaceView.layoutParams = lp
+            }
+            surfaceView.setBufferSize(videoWidth, videoHeight)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
+                val clipL = ((targetW - vw) / 2f).roundToInt().coerceAtLeast(0)
+                val clipT = ((targetH - vh) / 2f).roundToInt().coerceAtLeast(0)
+                val clipR = (targetW - clipL).coerceAtLeast(clipL)
+                val clipB = (targetH - clipT).coerceAtLeast(clipT)
+                surfaceView.clipBounds = android.graphics.Rect(clipL, clipT, clipR, clipB)
+            }
+        }
         syncUiConfigMargins(vw, vh, cw, ch)
     }
 
