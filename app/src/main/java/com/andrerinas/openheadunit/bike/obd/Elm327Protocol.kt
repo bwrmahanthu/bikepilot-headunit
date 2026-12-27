@@ -142,9 +142,19 @@ object Elm327Protocol {
     }
 
     /** Returns compact uppercase raw hex string for display in Diagnostics. */
+    private val HEX_CHARS = "0123456789ABCDEF".toCharArray()
+
     fun extractRawHex(raw: String): String {
         val bytes = extractHexBytes(raw)
-        return bytes.joinToString(" ") { String.format(Locale.US, "%02X", it) }
+        if (bytes.isEmpty()) return ""
+        val sb = StringBuilder(bytes.size * 3 - 1)
+        for (i in bytes.indices) {
+            if (i > 0) sb.append(' ')
+            val b = bytes[i] and 0xFF
+            sb.append(HEX_CHARS[b ushr 4])
+            sb.append(HEX_CHARS[b and 0x0F])
+        }
+        return sb.toString()
     }
 
     /**

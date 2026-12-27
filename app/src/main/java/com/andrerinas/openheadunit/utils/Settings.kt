@@ -3629,6 +3629,25 @@ class Settings(private val context: Context) {
         get() = prefs.getFloat("bike-fuel-ema-kml", 0.0f)
         set(value) { prefs.edit().putFloat("bike-fuel-ema-kml", value).apply() }
 
+    /** Atomically persists odometer, trips, and fuel stats in a single SharedPreferences write. */
+    fun saveBikeDistances(
+        odometerKm: Float,
+        trip1Km: Float,
+        trip2Km: Float,
+        tripFuelUsedL: Float,
+        avgFuelKmL: Float,
+        fuelEmaKmL: Float
+    ) {
+        prefs.edit()
+            .putFloat("bike-odometer-km", odometerKm)
+            .putFloat("bike-trip1-km", trip1Km)
+            .putFloat("bike-trip2-km", trip2Km)
+            .putFloat("bike-trip-fuel-used-l", tripFuelUsedL)
+            .putFloat("bike-avg-fuel-kml", avgFuelKmL)
+            .putFloat("bike-fuel-ema-kml", fuelEmaKmL)
+            .apply()
+    }
+
     var bikeFuelCorrectionFactor: Float
         get() = prefs.getFloat("bike-fuel-correction-factor", 1.0f).coerceIn(0.6f, 1.5f)
         set(value) { prefs.edit().putFloat("bike-fuel-correction-factor", value.coerceIn(0.6f, 1.5f)).apply() }

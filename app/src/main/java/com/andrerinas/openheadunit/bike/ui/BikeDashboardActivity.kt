@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -2321,6 +2322,12 @@ class BikeDashboardActivity : SurfaceActivity() {
 
         // Immediately refresh the newly visible tab from cached telemetry so there is zero stale text.
         renderTelemetry(latestTelemetry, currentProfile)
+        if (tab == Tab.TELEMETRY) {
+            updateRpmChart(telemetryRepo.rpmHistory.value)
+            updateSpeedChart(telemetryRepo.speedHistory.value)
+            updateTempChart(telemetryRepo.tempHistory.value)
+            updateThrottleChart(telemetryRepo.throttleHistory.value)
+        }
 
         // Keep the single persistent AA projection host mounted; NEVER use GONE or removeView.
         if (tab == Tab.DASHBOARD || tab == Tab.NAVIGATION) {
@@ -2348,26 +2355,41 @@ class BikeDashboardActivity : SurfaceActivity() {
         updateBottomNavStyles(tab)
     }
 
+    private var cachedNavLightMode: Boolean? = null
+    private val cachedNavActiveBgs = ArrayList<Drawable>()
+    private val cachedNavInactiveBgs = ArrayList<Drawable>()
+    private var cachedNavActiveTint: ColorStateList? = null
+    private var cachedNavInactiveTint: ColorStateList? = null
+
+    private fun ensureNavCaches() {
+        if (cachedNavLightMode == isLightMode && cachedNavActiveBgs.size == navTabs.size) return
+        cachedNavLightMode = isLightMode
+        cachedNavActiveBgs.clear()
+        cachedNavInactiveBgs.clear()
+        val activeTemplate = themeHelper.tabActiveBg(isLightMode)
+        val inactiveTemplate = themeHelper.tabInactiveBg(isLightMode)
+        for (i in navTabs.indices) {
+            cachedNavActiveBgs.add(activeTemplate.constantState?.newDrawable()?.mutate() ?: activeTemplate)
+            cachedNavInactiveBgs.add(inactiveTemplate.constantState?.newDrawable()?.mutate() ?: inactiveTemplate)
+        }
+        cachedNavActiveTint = ColorStateList.valueOf(themeHelper.accentPrimary(isLightMode))
+        cachedNavInactiveTint = ColorStateList.valueOf(themeHelper.textMuted(isLightMode))
+    }
+
     private fun updateBottomNavStyles(tab: Tab) {
+        ensureNavCaches()
         val activeText = themeHelper.textPrimary(isLightMode)
         val inactiveText = themeHelper.textMuted(isLightMode)
-        val activeIcon = themeHelper.accentPrimary(isLightMode)
-        val activeBg = themeHelper.tabActiveBg(isLightMode)
-        val inactiveBg = themeHelper.tabInactiveBg(isLightMode)
+        val activeTint = cachedNavActiveTint ?: ColorStateList.valueOf(themeHelper.accentPrimary(isLightMode))
+        val inactiveTint = cachedNavInactiveTint ?: ColorStateList.valueOf(inactiveText)
 
-        for (item in navTabs) {
+        for (i in navTabs.indices) {
+            val item = navTabs[i]
             val isSelected = item.tab == tab
-            item.container.background = if (isSelected) {
-                activeBg.constantState?.newDrawable()?.mutate() ?: activeBg
-            } else {
-                inactiveBg.constantState?.newDrawable()?.mutate() ?: inactiveBg
-            }
+            item.container.background = if (isSelected) cachedNavActiveBgs[i] else cachedNavInactiveBgs[i]
             item.indicator.visibility = if (isSelected) View.VISIBLE else View.INVISIBLE
             item.label.setTextColor(if (isSelected) activeText else inactiveText)
-            ImageViewCompat.setImageTintList(
-                item.icon,
-                ColorStateList.valueOf(if (isSelected) activeIcon else inactiveText)
-            )
+            ImageViewCompat.setImageTintList(item.icon, if (isSelected) activeTint else inactiveTint)
         }
     }
 
@@ -2403,6 +2425,46 @@ class BikeDashboardActivity : SurfaceActivity() {
         aaHostContainer.layoutParams = lp
     }
 
+    private fun updateRpmChart(data: FloatArray) {
+        val cur = latestTelemetry.rpm
+        var minV = data.firstOrNull() ?: 0f
+        var maxV = minV
+        for (v in data) {
+            if (v < minV) minV = v
+            if (v > maxV) maxV = v
+        }
+        chartRpm.setData(data, cur.toString(), "MIN ${minV.toInt()} • MAX ${maxV.toInt()}")
+    }
+
+    private fun updateSpeedChart(data: FloatArray) {
+        val unit = currentProfile.speedUnit
+        val converted = if (unit == SpeedUnit.MPH) {
+            FloatArray(data.size) { BikeCalculations.convertSpeed(data[it], unit) }
+        } else data
+        val curLabel = BikeCalculations.formatSpeed(latestTelemetry.speedKmh, unit)
+        val minV = converted.minOrNull()?.toInt() ?: 0
+        val maxV = converted.maxOrNull()?.toInt() ?: 0
+        chartSpeed.setData(converted, "$curLabel ${unit.label}", "MIN $minV • MAX $maxV")
+    }
+
+    private fun updateTempChart(data: FloatArray) {
+        val unit = currentProfile.tempUnit
+        val converted = if (unit == TempUnit.F) {
+            FloatArray(data.size) { BikeCalculations.convertTemp(data[it].toInt(), unit).toFloat() }
+        } else data
+        val curLabel = BikeCalculations.formatTemp(latestTelemetry.coolantTempC, unit)
+        val minV = converted.minOrNull()?.toInt() ?: 0
+        val maxV = converted.maxOrNull()?.toInt() ?: 0
+        chartTemp.setData(converted, curLabel, "MIN $minV • MAX $maxV")
+    }
+
+    private fun updateThrottleChart(data: FloatArray) {
+        val curPct = latestTelemetry.throttlePct.toInt()
+        val minV = data.minOrNull()?.toInt() ?: 0
+        val maxV = data.maxOrNull()?.toInt() ?: 0
+        chartThrottle.setData(data, "$curPct%", "MIN $minV% • MAX $maxV%")
+    }
+
     private fun observeStateFlows() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -2424,46 +2486,22 @@ class BikeDashboardActivity : SurfaceActivity() {
                 }
                 launch {
                     telemetryRepo.rpmHistory.collect { data ->
-                        val cur = latestTelemetry.rpm
-                        var minV = data.firstOrNull() ?: 0f
-                        var maxV = minV
-                        for (v in data) {
-                            if (v < minV) minV = v
-                            if (v > maxV) maxV = v
-                        }
-                        chartRpm.setData(data, cur.toString(), "MIN ${minV.toInt()} • MAX ${maxV.toInt()}")
+                        if (activeTab == Tab.TELEMETRY) updateRpmChart(data)
                     }
                 }
                 launch {
                     telemetryRepo.speedHistory.collect { data ->
-                        val unit = currentProfile.speedUnit
-                        val converted = if (unit == SpeedUnit.MPH) {
-                            FloatArray(data.size) { BikeCalculations.convertSpeed(data[it], unit) }
-                        } else data
-                        val curLabel = BikeCalculations.formatSpeed(latestTelemetry.speedKmh, unit)
-                        val minV = converted.minOrNull()?.toInt() ?: 0
-                        val maxV = converted.maxOrNull()?.toInt() ?: 0
-                        chartSpeed.setData(converted, "$curLabel ${unit.label}", "MIN $minV • MAX $maxV")
+                        if (activeTab == Tab.TELEMETRY) updateSpeedChart(data)
                     }
                 }
                 launch {
                     telemetryRepo.tempHistory.collect { data ->
-                        val unit = currentProfile.tempUnit
-                        val converted = if (unit == TempUnit.F) {
-                            FloatArray(data.size) { BikeCalculations.convertTemp(data[it].toInt(), unit).toFloat() }
-                        } else data
-                        val curLabel = BikeCalculations.formatTemp(latestTelemetry.coolantTempC, unit)
-                        val minV = converted.minOrNull()?.toInt() ?: 0
-                        val maxV = converted.maxOrNull()?.toInt() ?: 0
-                        chartTemp.setData(converted, curLabel, "MIN $minV • MAX $maxV")
+                        if (activeTab == Tab.TELEMETRY) updateTempChart(data)
                     }
                 }
                 launch {
                     telemetryRepo.throttleHistory.collect { data ->
-                        val curPct = latestTelemetry.throttlePct.toInt()
-                        val minV = data.minOrNull()?.toInt() ?: 0
-                        val maxV = data.maxOrNull()?.toInt() ?: 0
-                        chartThrottle.setData(data, "$curPct%", "MIN $minV% • MAX $maxV%")
+                        if (activeTab == Tab.TELEMETRY) updateThrottleChart(data)
                     }
                 }
                 launch {
@@ -2711,7 +2749,9 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
 
         val distSuffix = if (profile.speedUnit == SpeedUnit.MPH) "mi" else "km"
-        val fuelFormatted = BikeCalculations.formatFuel(t.avgFuelKmL, profile.fuelUnit)
+        val fuelFormatted = if (activeTab == Tab.DASHBOARD || activeTab == Tab.CLUSTER) {
+            BikeCalculations.formatFuel(t.avgFuelKmL, profile.fuelUnit)
+        } else ""
 
         // Sync switches without triggering listeners
         suppressSwitchCallbacks = true

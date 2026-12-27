@@ -244,7 +244,7 @@ class Elm327BluetoothSource(private val context: Context) {
                 Log.i("ECU_PROBE", line)
             }
             fun clean(raw: String): String =
-                raw.replace(">", "").replace("\r", " ").replace("\n", " ").replace(Regex("\\s+"), " ").trim()
+                raw.replace(">", "").replace("\r", " ").replace("\n", " ").replace(WS_REGEX, " ").trim()
 
             emit("ADAPTER: $adapterId")
             emit("PROTOCOL: ${clean(sendCommandLocked("ATDP", 1500L))}")
@@ -402,7 +402,7 @@ class Elm327BluetoothSource(private val context: Context) {
         if (useSingleFrameSuffix && pidCmd.startsWith("01") && pidCmd.length == 4) {
             val res = sendCommand("${pidCmd}1")
             val expectedHeader = "41${pidCmd.substring(2).uppercase(Locale.US)}"
-            val compact = res.uppercase(Locale.US).replace(Regex("[^0-9A-F]"), "")
+            val compact = res.uppercase(Locale.US).replace(NON_HEX_REGEX, "")
             val isNoDataOrBusWait = res.contains("NO DATA", ignoreCase = true) ||
                 res.contains("STOPPED", ignoreCase = true) ||
                 res.contains("UNABLE", ignoreCase = true) ||
@@ -944,7 +944,7 @@ class Elm327BluetoothSource(private val context: Context) {
     private fun parseVinAscii(raw: String): String? {
         if (raw.contains("NO DATA", ignoreCase = true) || raw.contains("ERROR", ignoreCase = true)) return null
         val tokens = raw.uppercase(Locale.US)
-            .split(Regex("[^0-9A-F]+"))
+            .split(NON_HEX_SPLIT_REGEX)
             .filter { it.length == 2 }
         val start = tokens.indices.firstOrNull { i ->
             i + 2 < tokens.size && tokens[i] == "49" && tokens[i + 1] == "02"
@@ -978,6 +978,11 @@ class Elm327BluetoothSource(private val context: Context) {
     private suspend fun sendCommandLocked(command: String, timeoutMs: Long = COMMAND_TIMEOUT_MS): String =
         sendCommand(command, timeoutMs)
 
+    // Reusable buffers guarded by ioMutex to avoid per-command allocations in the poll loop.
+    private val cmdBuffer = ByteArray(32)
+    private val readBuffer = ByteArray(128)
+    private val readSb = StringBuilder(64)
+
     private fun sendCommandUnsafe(command: String, timeoutMs: Long): String {
         val out = output ?: throw IOException("OBD output stream closed")
         val inp = input ?: throw IOException("OBD input stream closed")
@@ -987,20 +992,32 @@ class Elm327BluetoothSource(private val context: Context) {
             inp.read()
         }
 
-        out.write((command + "\r").toByteArray(Charsets.US_ASCII))
+        val cmdLen = command.length
+        if (cmdLen + 1 <= cmdBuffer.size) {
+            for (i in 0 until cmdLen) {
+                cmdBuffer[i] = command[i].code.toByte()
+            }
+            cmdBuffer[cmdLen] = '\r'.code.toByte()
+            out.write(cmdBuffer, 0, cmdLen + 1)
+        } else {
+            out.write((command + "\r").toByteArray(Charsets.US_ASCII))
+        }
         out.flush()
 
-        val sb = StringBuilder(64)
-        val buffer = ByteArray(128)
+        readSb.setLength(0)
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             val avail = inp.available()
             if (avail > 0) {
-                val read = inp.read(buffer, 0, minOf(avail, buffer.size))
+                val read = inp.read(readBuffer, 0, minOf(avail, readBuffer.size))
                 if (read == -1) throw IOException("OBD stream ended")
-                val chunk = String(buffer, 0, read, Charsets.US_ASCII)
-                sb.append(chunk)
-                if (chunk.indexOf('>') >= 0) break
+                var foundPrompt = false
+                for (i in 0 until read) {
+                    val ch = (readBuffer[i].toInt() and 0xFF).toChar()
+                    readSb.append(ch)
+                    if (ch == '>') foundPrompt = true
+                }
+                if (foundPrompt) break
             } else {
                 try {
                     Thread.sleep(2L)
@@ -1009,7 +1026,7 @@ class Elm327BluetoothSource(private val context: Context) {
                 }
             }
         }
-        return sb.toString()
+        return readSb.toString()
     }
 
     private fun closeSocketQuietly() {
@@ -1032,6 +1049,9 @@ class Elm327BluetoothSource(private val context: Context) {
 
     companion object {
         private const val TAG = "Elm327BluetoothSource"
+        private val WS_REGEX = Regex("\\s+")
+        private val NON_HEX_REGEX = Regex("[^0-9A-F]")
+        private val NON_HEX_SPLIT_REGEX = Regex("[^0-9A-F]+")
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         private const val CONNECT_TIMEOUT_MS = 10_000L
         private const val COMMAND_TIMEOUT_MS = 1_200L

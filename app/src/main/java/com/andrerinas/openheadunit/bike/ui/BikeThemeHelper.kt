@@ -115,13 +115,26 @@ class BikeThemeHelper(private val context: Context) {
     fun dropdownBg(light: Boolean): Int =
         if (light) COLOR_LIGHT_SURFACE else ContextCompat.getColor(context, R.color.bike_card_alt)
 
-    fun tabActiveBg(light: Boolean): Drawable =
-        if (light) makeLightDrawable(BgToken.TAB_ACTIVE)
-        else ContextCompat.getDrawable(context, R.drawable.bike_tab_active_bg)!!
+    private var lightTabActiveCache: Drawable? = null
+    private var lightTabInactiveCache: Drawable? = null
+    private var darkTabActiveCache: Drawable? = null
+    private var darkTabInactiveCache: Drawable? = null
 
-    fun tabInactiveBg(light: Boolean): Drawable =
-        if (light) makeLightDrawable(BgToken.TAB_INACTIVE)
-        else ContextCompat.getDrawable(context, R.drawable.bike_tab_inactive_bg)!!
+    fun tabActiveBg(light: Boolean): Drawable {
+        return if (light) {
+            lightTabActiveCache ?: makeLightDrawable(BgToken.TAB_ACTIVE).also { lightTabActiveCache = it }
+        } else {
+            darkTabActiveCache ?: ContextCompat.getDrawable(context, R.drawable.bike_tab_active_bg)!!.also { darkTabActiveCache = it }
+        }
+    }
+
+    fun tabInactiveBg(light: Boolean): Drawable {
+        return if (light) {
+            lightTabInactiveCache ?: makeLightDrawable(BgToken.TAB_INACTIVE).also { lightTabInactiveCache = it }
+        } else {
+            darkTabInactiveCache ?: ContextCompat.getDrawable(context, R.drawable.bike_tab_inactive_bg)!!.also { darkTabInactiveCache = it }
+        }
+    }
 
     fun btnPrimaryBg(light: Boolean): Drawable =
         if (light) makeLightDrawable(BgToken.BTN_PRIMARY)

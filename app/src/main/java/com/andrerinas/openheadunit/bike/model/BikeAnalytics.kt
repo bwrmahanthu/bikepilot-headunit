@@ -192,10 +192,27 @@ object BikeAnalytics {
         if (t.rpm > 0 && loop != null && loop.contains("Open", ignoreCase = true) && t.coolantTempC in 1..60) {
             return HealthVerdict(HealthSeverity.INFO, "Warming Up ($loop)", "Let engine reach ~75°C / Closed Loop before hard revs")
         }
+        val ltftKey = ltft?.let { (it * 10f).toInt() } ?: Int.MIN_VALUE
+        val voltKey = if (t.batteryVoltageV > 1f) (t.batteryVoltageV * 10f).toInt() else -1
+        val loopKey = loop ?: "monitoring"
+        if (ltftKey == cachedOkLtftKey && voltKey == cachedOkVoltKey && loopKey == cachedOkLoopKey) {
+            val hit = cachedOkVerdict
+            if (hit != null) return hit
+        }
         val trimNote = if (ltft != null) "LTFT ${fmtSigned1(ltft)}%" else "no fault codes"
         val voltNote = if (t.batteryVoltageV > 1f) "${String.format(java.util.Locale.US, "%.1fV", t.batteryVoltageV)}" else "voltage OK"
-        return HealthVerdict(HealthSeverity.OK, "Engine Healthy", "$trimNote · $voltNote · ${loop ?: "monitoring"}")
+        val verdict = HealthVerdict(HealthSeverity.OK, "Engine Healthy", "$trimNote · $voltNote · $loopKey")
+        cachedOkLtftKey = ltftKey
+        cachedOkVoltKey = voltKey
+        cachedOkLoopKey = loopKey
+        cachedOkVerdict = verdict
+        return verdict
     }
+
+    @Volatile private var cachedOkLtftKey: Int = Int.MAX_VALUE
+    @Volatile private var cachedOkVoltKey: Int = Int.MAX_VALUE
+    @Volatile private var cachedOkLoopKey: String? = null
+    @Volatile private var cachedOkVerdict: HealthVerdict? = null
 
     fun evaluateServiceStatuses(odoKm: Float, lastOdoCsv: String?): List<ServiceItemStatus> {
         val map = decodeServiceMap(lastOdoCsv)

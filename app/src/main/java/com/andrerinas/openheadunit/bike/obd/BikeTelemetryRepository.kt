@@ -181,6 +181,8 @@ class BikeTelemetryRepository(
 
     // Track last known raw PID entries by key so alternating ELM327 polls don't erase other rows.
     private val rawPidMap = LinkedHashMap<String, RawPidEntry>()
+    private var rawPidsSnapshot: List<RawPidEntry> = emptyList()
+    private var rawPidsDirty: Boolean = false
 
     /** Starts telemetry according to persisted settings (demo mode or auto-connect Bluetooth). */
     fun start() {
@@ -1000,7 +1002,11 @@ class BikeTelemetryRepository(
             }
 
             for (entry in sample.rawPids) {
-                rawPidMap[entry.pid] = entry
+                val prev = rawPidMap[entry.pid]
+                if (prev != entry) {
+                    rawPidMap[entry.pid] = entry
+                    rawPidsDirty = true
+                }
             }
 
             pushHistoryIfDueLocked(nowMs, rpm.toFloat(), speedKmh, coolant.toFloat(), throttle)
@@ -1065,7 +1071,13 @@ class BikeTelemetryRepository(
                 sessionElapsedSec = ((nowMs - sessionStartMs).coerceAtLeast(0L)) / 1000L,
                 milOn = mil,
                 supportedPids = sample.supportedPids ?: cur.supportedPids,
-                rawPids = rawPidMap.values.toList(),
+                rawPids = if (rawPidsDirty) {
+                    rawPidsDirty = false
+                    rawPidsSnapshot = rawPidMap.values.toList()
+                    rawPidsSnapshot
+                } else {
+                    rawPidsSnapshot
+                },
                 rideScore = rideScore,
                 advanced = mergedAdv,
                 elevGainM = elevationTracker.gainMeters,
@@ -1145,28 +1157,26 @@ class BikeTelemetryRepository(
     }
 
     private fun persistDistancesLocked(nowMs: Long, force: Boolean = false) {
-        if (force || odometerKm != lastFlushedOdometerKm) {
-            settings.bikeOdometerKm = odometerKm
+        val odoDirty = force || odometerKm != lastFlushedOdometerKm
+        val trip1Dirty = force || tripDistanceKm != lastFlushedTrip1Km
+        val trip2Dirty = force || trip2DistanceKm != lastFlushedTrip2Km
+        val fuelDirty = force || kotlin.math.abs(tripFuelUsedL - lastFlushedTripFuelL) >= 0.005f
+        val avgDirty = force || kotlin.math.abs(avgFuelKmL - lastFlushedAvgFuelKmL) >= 0.05f
+        val emaDirty = force || kotlin.math.abs(fuelEmaKmL - lastFlushedFuelEmaKmL) >= 0.05f
+        if (odoDirty || trip1Dirty || trip2Dirty || fuelDirty || avgDirty || emaDirty) {
+            settings.saveBikeDistances(
+                odometerKm = odometerKm,
+                trip1Km = tripDistanceKm,
+                trip2Km = trip2DistanceKm,
+                tripFuelUsedL = tripFuelUsedL,
+                avgFuelKmL = avgFuelKmL,
+                fuelEmaKmL = fuelEmaKmL
+            )
             lastFlushedOdometerKm = odometerKm
-        }
-        if (force || tripDistanceKm != lastFlushedTrip1Km) {
-            settings.bikeTrip1Km = tripDistanceKm
             lastFlushedTrip1Km = tripDistanceKm
-        }
-        if (force || trip2DistanceKm != lastFlushedTrip2Km) {
-            settings.bikeTrip2Km = trip2DistanceKm
             lastFlushedTrip2Km = trip2DistanceKm
-        }
-        if (force || kotlin.math.abs(tripFuelUsedL - lastFlushedTripFuelL) >= 0.005f) {
-            settings.bikeTripFuelUsedL = tripFuelUsedL
             lastFlushedTripFuelL = tripFuelUsedL
-        }
-        if (force || kotlin.math.abs(avgFuelKmL - lastFlushedAvgFuelKmL) >= 0.05f) {
-            settings.bikeAvgFuelKmL = avgFuelKmL
             lastFlushedAvgFuelKmL = avgFuelKmL
-        }
-        if (force || kotlin.math.abs(fuelEmaKmL - lastFlushedFuelEmaKmL) >= 0.05f) {
-            settings.bikeFuelEmaKmL = fuelEmaKmL
             lastFlushedFuelEmaKmL = fuelEmaKmL
         }
         lastDistanceFlushMs = nowMs
