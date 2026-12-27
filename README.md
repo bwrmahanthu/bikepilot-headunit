@@ -9,6 +9,28 @@ A motorcycle-focused Android Auto headunit and real-time OBD-II telemetry dashbo
 
 ---
 
+## Screenshots
+
+### Dark Mode
+| Dashboard (Split-Screen AA) | Cluster |
+| :---: | :---: |
+| ![Dashboard Dark Mode](docs/screenshots/dashboard-dark.png) | ![Cluster Dark Mode](docs/screenshots/cluster-dark.png) |
+
+| Diagnostics | Tachometer Style Picker (10 Designs) |
+| :---: | :---: |
+| ![Diagnostics Dark Mode](docs/screenshots/diagnostics-dark.png) | ![Tachometer Style Picker](docs/screenshots/tachometer-picker.png) |
+
+| Settings (Dark) | Settings (Light) |
+| :---: | :---: |
+| ![Settings Dark Mode](docs/screenshots/settings-dark.png) | ![Settings Light Mode](docs/screenshots/settings-light.png) |
+
+### Light Mode
+| Cluster (Light) | Telemetry Sparklines (Light) |
+| :---: | :---: |
+| ![Cluster Light Mode](docs/screenshots/cluster-light.png) | ![Telemetry Light Mode](docs/screenshots/telemetry-light.png) |
+
+---
+
 ## Features
 
 ### 8-Tab Landscape Interface
