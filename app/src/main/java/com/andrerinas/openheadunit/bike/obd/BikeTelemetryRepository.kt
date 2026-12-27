@@ -10,6 +10,7 @@ import com.andrerinas.openheadunit.bike.model.BikeAnalytics
 import com.andrerinas.openheadunit.bike.model.BikeCalculations
 import com.andrerinas.openheadunit.bike.model.BikeTelemetry
 import com.andrerinas.openheadunit.bike.model.CrankDipTracker
+import com.andrerinas.openheadunit.bike.model.EconomyAnalyzer
 import com.andrerinas.openheadunit.bike.model.ElevationTracker
 import com.andrerinas.openheadunit.bike.model.FreezeFrameSnapshot
 import com.andrerinas.openheadunit.bike.model.FuelTrimHealthTracker
