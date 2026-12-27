@@ -32,6 +32,8 @@ class TelemetrySparklineView @JvmOverloads constructor(
     private var valueText: String = "0"
     private var minMaxText: String = "MIN 0 • MAX 0"
     private var accentColor: Int = Color.WHITE
+    private var darkAccentColor: Int = Color.WHITE
+    private var isLightMode: Boolean = false
     private var minBound: Float = 0f
     private var maxBound: Float = 100f
 
@@ -81,16 +83,32 @@ class TelemetrySparklineView @JvmOverloads constructor(
 
     fun configure(title: String, accentColor: Int, minBound: Float, maxBound: Float) {
         this.titleText = title
-        this.accentColor = accentColor
+        this.darkAccentColor = accentColor
+        this.accentColor = resolveAccentForTheme(accentColor, isLightMode)
         this.minBound = minBound
         this.maxBound = maxBound.coerceAtLeast(minBound + 1f)
         updatePaintColors()
         invalidate()
     }
 
+    private fun resolveAccentForTheme(baseColor: Int, light: Boolean): Int {
+        if (!light) return baseColor
+        return when (baseColor) {
+            0xFFFFFFFF.toInt(), 0xFFF4F4F5.toInt(), 0xFFF1F5F9.toInt(), 0xFFE5E7EB.toInt() ->
+                Color.parseColor("#0A0A0C") // crisp obsidian line for white RPM sparkline
+            0xFFD4D4D8.toInt(), 0xFFD1D5DB.toInt(), 0xFFA1A1AA.toInt() ->
+                Color.parseColor("#334155") // crisp deep slate line for light gray Speed sparkline
+            0xFFF59E0B.toInt() -> Color.parseColor("#D97706")
+            0xFF22C55E.toInt(), 0xFF10B981.toInt() -> Color.parseColor("#059669")
+            else -> baseColor
+        }
+    }
+
     fun setLightMode(light: Boolean) {
+        isLightMode = light
+        accentColor = resolveAccentForTheme(darkAccentColor, light)
         if (light) {
-            gridPaint.color = Color.parseColor("#D4D4D8")
+            gridPaint.color = Color.parseColor("#E4E4E7")
             titlePaint.color = Color.parseColor("#52525B")
             valuePaint.color = Color.parseColor("#0A0A0C")
             metaPaint.color = Color.parseColor("#71717A")
@@ -102,6 +120,7 @@ class TelemetrySparklineView @JvmOverloads constructor(
             metaPaint.color = Color.parseColor("#5B6B80")
             dotCorePaint.color = Color.WHITE
         }
+        updatePaintColors()
         invalidate()
     }
 

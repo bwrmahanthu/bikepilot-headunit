@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_checked="true">
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:bottom="3dp"
+        android:left="3dp"
+        android:right="3dp"
+        android:top="3dp">
         <shape android:shape="oval">
             <solid android:color="#FFFFFF" />
-            <size android:width="18dp" android:height="18dp" />
+            <size
+                android:width="14dp"
+                android:height="14dp" />
         </shape>
     </item>
-    <item>
-        <shape android:shape="oval">
-            <solid android:color="#71717A" />
-            <size android:width="18dp" android:height="18dp" />
-        </shape>
-    </item>
-</selector>
+</layer-list>

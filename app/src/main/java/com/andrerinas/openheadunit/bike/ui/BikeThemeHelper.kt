@@ -194,16 +194,16 @@ class BikeThemeHelper(private val context: Context) {
             }
         }
 
-        // SwitchCompat
+        // SwitchCompat (minimal sleek pill toggle)
         if (view is SwitchCompat) {
             if (light) {
                 val thumbStates = ColorStateList(
                     arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(Color.WHITE, Color.parseColor("#FFFFFF"))
+                    intArrayOf(Color.WHITE, Color.WHITE)
                 )
                 val trackStates = ColorStateList(
                     arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(COLOR_LIGHT_TEXT_PRIMARY, Color.parseColor("#94A3B8"))
+                    intArrayOf(COLOR_LIGHT_TEXT_PRIMARY, Color.parseColor("#D4D4D8"))
                 )
                 view.thumbTintList = thumbStates
                 view.trackTintList = trackStates
@@ -290,7 +290,7 @@ class BikeThemeHelper(private val context: Context) {
     }
 
     private fun mapTextColor(c: Int): Int? = when (c) {
-        0xFFFFFFFF.toInt(), 0xFFF1F5F9.toInt(), 0xFFF4F4F5.toInt() -> COLOR_LIGHT_TEXT_PRIMARY
+        0xFFFFFFFF.toInt(), 0xFFF1F5F9.toInt(), 0xFFF4F4F5.toInt(), 0xFFE5E7EB.toInt() -> COLOR_LIGHT_TEXT_PRIMARY
         0xFFD4D4D8.toInt(), 0xFFD1D5DB.toInt() -> COLOR_LIGHT_TEXT_SECONDARY
         0xFF8A8A93.toInt(), 0xFF7C8692.toInt(), 0xFF6E7781.toInt() -> COLOR_LIGHT_TEXT_MUTED
         0xFF5A5A62.toInt() -> COLOR_LIGHT_TEXT_SUBTLE
@@ -302,7 +302,7 @@ class BikeThemeHelper(private val context: Context) {
     }
 
     private fun mapTintColor(c: Int): Int? = when (c) {
-        0xFFFFFFFF.toInt(), 0xFFF1F5F9.toInt(), 0xFFF4F4F5.toInt() -> COLOR_LIGHT_TEXT_PRIMARY
+        0xFFFFFFFF.toInt(), 0xFFF1F5F9.toInt(), 0xFFF4F4F5.toInt(), 0xFFE5E7EB.toInt() -> COLOR_LIGHT_TEXT_PRIMARY
         0xFFD4D4D8.toInt(), 0xFFD1D5DB.toInt() -> COLOR_LIGHT_TEXT_SECONDARY
         0xFF8A8A93.toInt(), 0xFF7C8692.toInt(), 0xFF6E7781.toInt() -> COLOR_LIGHT_TEXT_MUTED
         0xFF000000.toInt() -> Color.WHITE
