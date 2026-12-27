@@ -627,12 +627,14 @@ data class EcoSnapshot(
  */
 class EconomyAnalyzer {
     private var smoothedPct: Float = 0f
+    private var smoothedDecelRate: Float = 0f
     private var prevSpeedKmh: Float = 0f
     private var prevThrottlePct: Float = 0f
     private var hasSample: Boolean = false
 
     fun reset() {
         smoothedPct = 0f
+        smoothedDecelRate = 0f
         prevSpeedKmh = 0f
         prevThrottlePct = 0f
         hasSample = false
@@ -655,6 +657,7 @@ class EconomyAnalyzer {
         commandedLambda: Float? = null
     ): EcoSnapshot {
         if (rpm < 250) {
+            smoothedDecelRate = 0f
             prevSpeedKmh = speedKmh
             prevThrottlePct = throttlePct
             if (hasSample) {
@@ -668,7 +671,9 @@ class EconomyAnalyzer {
         }
 
         val safeDt = dtSec.coerceIn(0.05f, 1.5f)
-        val decelRate = if (hasSample) (speedKmh - prevSpeedKmh) / safeDt else 0f
+        val rawDecel = if (hasSample) (speedKmh - prevSpeedKmh) / safeDt else 0f
+        val decelRate = if (hasSample) (smoothedDecelRate * 0.55f + rawDecel * 0.45f) else 0f
+        smoothedDecelRate = decelRate
         val thrRate = if (hasSample) abs(throttlePct - prevThrottlePct) / safeDt else 0f
         prevSpeedKmh = speedKmh
         prevThrottlePct = throttlePct
@@ -690,7 +695,10 @@ class EconomyAnalyzer {
         val isBike = profile.vehicleType != VehicleType.CAR
 
         // 1. Fuel economy vs baseline (30%)
-        val coasting = speedKmh > 10f && throttlePct <= 3.0f && decelRate <= 0.5f
+        val throttleClosed = throttlePct <= 2.5f
+        val inGear = gearNumber in 1..topGear || profile.hasPrnd
+        val engineBraking = speedKmh >= 10f && throttleClosed && rpm >= 1800 && inGear
+        val coasting = speedKmh >= 10f && throttleClosed && !engineBraking && decelRate <= 1.0f
         val base = profile.baselineKmL.coerceAtLeast(5f)
         val liveFuel = when {
             instantFuelKmL in 1.0f..99.9f -> instantFuelKmL
@@ -699,7 +707,8 @@ class EconomyAnalyzer {
         }
         val fuelRatio = (liveFuel / base).coerceIn(0.25f, 1.45f)
         val fuelScore = when {
-            coasting && speedKmh < 85f -> 96f
+            (engineBraking || coasting) && speedKmh < 85f -> 96f
+            engineBraking -> 90f
             fuelRatio >= 1.18f -> 100f
             fuelRatio >= 1.0f -> 85f + ((fuelRatio - 1.0f) / 0.18f) * 15f
             fuelRatio >= 0.70f -> 40f + ((fuelRatio - 0.70f) / 0.30f) * 45f
@@ -707,8 +716,8 @@ class EconomyAnalyzer {
         }
 
         // 2. RPM sweet spot & gear choice (25%)
-        val lugging = rpmFrac < 0.26f && speedKmh > 25f && (engineLoadPct > 55f || throttlePct > 35f)
-        val wrongGearLow = !coasting && !profile.hasPrnd && gearNumber in 1 until topGear && throttlePct < 55f && (
+        val lugging = !throttleClosed && rpmFrac < 0.26f && speedKmh > 25f && (engineLoadPct > 55f || throttlePct > 35f)
+        val wrongGearLow = !engineBraking && !coasting && !profile.hasPrnd && gearNumber in 1 until topGear && throttlePct < 55f && (
             (gearNumber <= 3 && speedKmh > 45f) ||
                 (gearNumber == 4 && topGear >= 5 && speedKmh > 68f)
             )
@@ -836,6 +845,7 @@ class EconomyAnalyzer {
             decelRate < -10f -> "HARD BRK"
             throttlePct > 72f -> "HARD THR"
             wrongGearLow -> "SHIFT UP"
+            engineBraking -> "ENG BRK"
             coasting && speedKmh < 85f -> "COASTING"
             coolantTempC in 1..54 -> "WARMING"
             fuelTrimStatus == FuelTrimStatus.AIR_LEAK -> "AIR LEAK"

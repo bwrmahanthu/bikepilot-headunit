@@ -149,4 +149,41 @@ class BikeCalculationsTest {
         assertEquals(100f, scram.calibrateThrottlePct(95f), 0.1f)
         assertEquals(50f, scram.calibrateThrottlePct(47.4f), 0.2f)
     }
+
+    @Test
+    fun economyAnalyzerDistinguishesEngineBrakingFromCoasting() {
+        val profile = VehicleProfile(totalGears = 5, amberRpm = 5700, redlineRpm = 6200, topRpm = 6500, baselineKmL = 28f)
+        val analyzer = com.andrerinas.openheadunit.bike.model.EconomyAnalyzer()
+
+        // Closed throttle, in gear, high RPM at highway speed -> ENG BRK (even >= 85 km/h)
+        val eb = analyzer.update(
+            rpm = 4400, speedKmh = 90f, throttlePct = 0f,
+            instantFuelKmL = 60f, avgFuelKmL = 28f, coolantTempC = 92,
+            fuelTrimStatus = com.andrerinas.openheadunit.bike.model.FuelTrimStatus.OK,
+            effectiveAmberRpm = 5700, effectiveRedlineRpm = 6200, dtSec = 0.25f,
+            profile = profile, gearNumber = 5
+        )
+        assertEquals("ENG BRK", eb.hint)
+
+        // Single delayed OBD speed dip (-2 km/h in 0.15s) should NOT falsely flash HARD BRK
+        val jitter = analyzer.update(
+            rpm = 4300, speedKmh = 88f, throttlePct = 0f,
+            instantFuelKmL = 60f, avgFuelKmL = 28f, coolantTempC = 92,
+            fuelTrimStatus = com.andrerinas.openheadunit.bike.model.FuelTrimStatus.OK,
+            effectiveAmberRpm = 5700, effectiveRedlineRpm = 6200, dtSec = 0.15f,
+            profile = profile, gearNumber = 5
+        )
+        assertEquals("ENG BRK", jitter.hint)
+
+        // Clutch pulled in / idle RPM while rolling -> COASTING
+        analyzer.reset()
+        val coast = analyzer.update(
+            rpm = 1350, speedKmh = 45f, throttlePct = 0f,
+            instantFuelKmL = 55f, avgFuelKmL = 28f, coolantTempC = 92,
+            fuelTrimStatus = com.andrerinas.openheadunit.bike.model.FuelTrimStatus.OK,
+            effectiveAmberRpm = 5700, effectiveRedlineRpm = 6200, dtSec = 0.25f,
+            profile = profile, gearNumber = 3
+        )
+        assertEquals("COASTING", coast.hint)
+    }
 }
