@@ -48,8 +48,6 @@ Ordered for quick riding access with an icon-only bottom navigation bar:
 ---
 
 ### Tachometers & Visual Customization
-- **10 Tachometer Styles** (selectable independently for **Cluster**, **Dashboard**, or **Both** with live preview): `OLED Blades`, `Plasma`, `MotoGP LED`, `Twin Rail`, `Aero Sweep`, `KTM Slash`, `BMW M`, `Panigale`, `Matrix LED`, `AMG Hyper`.
-- **6 Accent Colors:** `Auto`, `RE Amber`, `Racing Red`, `Ice Cyan`, `Stealth White`, `Acid Green`.
 - **Standalone 10-LED Top Shift Lights Strip** on Cluster (toggleable).
 - **Dynamic Cold Redline** — Temporarily lowers amber/redline while engine coolant is cold (`< 65°C`).
 - **Dark & Light Mode** — Full high-contrast Light Mode palette with minimal capsule toggle switches.
