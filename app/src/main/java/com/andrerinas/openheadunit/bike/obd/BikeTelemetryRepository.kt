@@ -789,7 +789,10 @@ class BikeTelemetryRepository(
                 effectiveAmberRpm = effRedline.amberRpm,
                 effectiveRedlineRpm = effRedline.redlineRpm,
                 dtSec = dtSec,
-                profile = profile
+                profile = profile,
+                gearNumber = frame.gear,
+                engineLoadPct = frame.engineLoadPct,
+                commandedLambda = frame.advanced.commandedLambda
             )
 
             val rawSnap = _telemetry.value.copy(
@@ -1025,7 +1028,10 @@ class BikeTelemetryRepository(
                 effectiveAmberRpm = effRedline.amberRpm,
                 effectiveRedlineRpm = effRedline.redlineRpm,
                 dtSec = dtSec,
-                profile = profile
+                profile = profile,
+                gearNumber = gear,
+                engineLoadPct = load,
+                commandedLambda = mergedAdv.commandedLambda
             )
 
             val rawSnap = cur.copy(

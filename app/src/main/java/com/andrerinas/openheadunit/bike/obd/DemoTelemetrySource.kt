@@ -119,18 +119,20 @@ class DemoTelemetrySource {
                 targetThrottle = 48f + (sin(p * PI) * 34.0).toFloat()
                 activeGear = pickAccelGear(targetSpeed, ratios, shiftRpm)
             }
-            // Phase 3: Steady undulating highway cruise (24..36s)
+            // Phase 3: Realistic top-gear cruise (~68..102 km/h) with aero-drag throttle scaling (24..36s)
             cycleT < 36.0 -> {
                 val p = cycleT - 24.0
-                val cruiseBase = (shiftRpm / ratios.last()).coerceIn(65f, 150f) * 0.86f
-                targetSpeed = cruiseBase + (sin(p * 0.7) * 8.0).toFloat()
-                targetThrottle = 24f + (sin(p * 0.9) * 8.0).toFloat()
+                val sweetCruise = (shiftRpm / ratios.last()).coerceIn(65f, 150f) * 0.72f
+                targetSpeed = sweetCruise + (sin(p * 0.7) * 16.0).toFloat()
+                // Approximate quadratic aero drag so 70 km/h sits ~24% and 100+ km/h climbs to ~58-68%
+                val dragThr = 10f + (targetSpeed * targetSpeed) * 0.0046f
+                targetThrottle = dragThr.coerceIn(18f, 76f)
                 activeGear = topGear
             }
             // Phase 4: Engine-braking deceleration with downshift rev-matches (36..48s)
             else -> {
                 val p = ((cycleT - 36.0) / 12.0).toFloat()
-                val cruiseStart = (shiftRpm / ratios.last()).coerceIn(65f, 150f) * 0.86f
+                val cruiseStart = (shiftRpm / ratios.last()).coerceIn(65f, 150f) * 0.78f
                 targetSpeed = (cruiseStart * (1f - p * 1.12f)).coerceAtLeast(0f)
                 activeGear = if (targetSpeed < 4f) 0 else pickAccelGear(targetSpeed, ratios, shiftRpm * 0.78f)
                 // Brief rev-match blips at downshift moments.
@@ -157,7 +159,8 @@ class DemoTelemetrySource {
             val gearRatio = ratios[(activeGear - 1).coerceIn(0, ratios.lastIndex)]
             (currentSpeedKmh * gearRatio + revMatchSpike).coerceIn(idleRpm, topRpm * 0.96f)
         }
-        val rpmAlpha = (safeDt * 6.5).toFloat().coerceIn(0f, 1f)
+        // Keep simulated RPM tightly mechanically coupled to gear × wheel speed (no fake ratio lag).
+        val rpmAlpha = (safeDt * 18.0).toFloat().coerceIn(0f, 1f)
         currentRpm += (targetRpm - currentRpm) * rpmAlpha
 
         // Realistic coolant warm-up curve: 42°C -> ~92°C asymptotically (shows dynamic cold redline initially).
@@ -174,12 +177,14 @@ class DemoTelemetrySource {
             13.6f + (sin(elapsedSec * 0.8) * 0.1).toFloat()
         }
 
-        // Fuel-calibrated MAF estimate aligned with profile.baselineKmL so simulated avg stays realistic.
+        // Fuel-calibrated MAF estimate factoring speed aero drag so high speeds burn realistically more fuel.
         val targetMaf = if (currentSpeedKmh < 2f) {
             1.6f + (rpmInt / 1000f) * 0.35f
         } else {
-            val fuelKmL = BikeCalculations.estimateFuelKmL(currentSpeedKmh, 0f, currentThrottle, profile.baselineKmL)
-            val litersPerHour = currentSpeedKmh / fuelKmL.coerceAtLeast(5f)
+            val baseKmL = BikeCalculations.estimateFuelKmL(currentSpeedKmh, 0f, currentThrottle, profile.baselineKmL)
+            val aeroPenalty = if (currentSpeedKmh > 78f) (1f + ((currentSpeedKmh - 78f) / 42f) * 0.55f) else 1f
+            val fuelKmL = (baseKmL / aeroPenalty).coerceAtLeast(8f)
+            val litersPerHour = currentSpeedKmh / fuelKmL
             ((litersPerHour * 14.7f * 740f) / 3600f).coerceIn(1.5f, 80f)
         }
         avgMaf += (targetMaf - avgMaf) * (safeDt * 3.0).toFloat().coerceIn(0f, 1f)
