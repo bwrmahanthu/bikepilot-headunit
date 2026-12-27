@@ -951,11 +951,12 @@ class BikeTelemetryRepository(
             val freshGearPair = sample.rpm != null && rawSpeedKmh != null
             lastGearRpm = rpm
             val gear = when {
-                wheelRawSpeed < 4.0f || rpm < 800 -> {
+                wheelRawSpeed <= 0.1f -> {
                     lastGearCandidate = 0
                     lastGearCandidateCount = 0
                     0
                 }
+                wheelRawSpeed < 4.0f || rpm < 800 -> if (lastGear in 1..profile.totalGears) lastGear else 0
                 !freshGearPair && lastGear in 1..profile.totalGears -> lastGear
                 else -> {
                     val est = BikeCalculations.estimateGear(rpm, wheelRawSpeed, profile, lastGear)

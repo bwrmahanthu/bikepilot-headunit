@@ -27,9 +27,10 @@ class BikeCalculationsTest {
     fun estimateGearMatchesRatiosAndAppliesHysteresis() {
         val profile = VehicleProfile(totalGears = 6)
 
-        // Stopped / very slow -> Neutral
+        // Stopped -> Neutral; rolling slowly / clutch dip -> holds last gear
         assertEquals(0, BikeCalculations.estimateGear(1350, 0f, profile, previousGear = 0))
-        assertEquals(0, BikeCalculations.estimateGear(1400, 2f, profile, previousGear = 1))
+        assertEquals(0, BikeCalculations.estimateGear(1400, 0f, profile, previousGear = 1))
+        assertEquals(1, BikeCalculations.estimateGear(1400, 2f, profile, previousGear = 1))
 
         // Exact matches for 1st (180), 3rd (95), 6th (55)
         assertEquals(1, BikeCalculations.estimateGear(5400, 30f, profile, previousGear = 0))

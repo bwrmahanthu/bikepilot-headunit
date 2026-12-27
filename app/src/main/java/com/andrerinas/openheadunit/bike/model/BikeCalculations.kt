@@ -69,15 +69,20 @@ object BikeCalculations {
         profile: VehicleProfile,
         previousGear: Int = 0
     ): Int {
-        if (speedKmh < 4.0f || rpm < 800) return 0
-
         val ratios = resolveGearRatios(profile)
-        val observed = rpm.toFloat() / speedKmh
         val maxGear = ratios.size
+        val heldGear = if (previousGear in 1..maxGear) previousGear else 0
 
-        // Clutch-in / coasting protection: ratio far outside 1st..top band holds previous gear when rolling.
+        // Show Neutral strictly when the bike is actually stopped (0 km/h).
+        if (speedKmh <= 0.1f) return 0
+        // While rolling with clutch pulled / very slow / low RPM, hold the last engaged gear.
+        if (speedKmh < 4.0f || rpm < 800) return heldGear
+
+        val observed = rpm.toFloat() / speedKmh
+
+        // Clutch-in / coasting protection: ratio far outside 1st..top band holds previous gear while moving.
         if (observed < ratios.last() * 0.78f || observed > ratios.first() * 1.25f) {
-            return if (previousGear in 1..maxGear && speedKmh >= 6f) previousGear else 0
+            return heldGear
         }
 
         var bestGear = 1
@@ -90,9 +95,9 @@ object BikeCalculations {
             }
         }
 
-        // Reject ambiguous between-gear / slipping clutch readings when rolling.
+        // Reject ambiguous between-gear / slipping clutch readings while moving by holding last gear.
         if (bestLogErr > GEAR_MAX_LOG_ERROR) {
-            return if (previousGear in 1..maxGear && speedKmh >= 6f) previousGear else 0
+            return heldGear
         }
 
         // Apply symmetric hysteresis around previousGear to eliminate flicker.
