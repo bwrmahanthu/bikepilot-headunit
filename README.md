@@ -2,7 +2,7 @@
 
 A motorcycle-focused Android Auto headunit and real-time OBD-II telemetry dashboard (`com.bikepilot.headunit`), built on top of [Open Headunit](https://github.com/andreknieriem/open-headunit).
 
-Designed for handlebar-mounted landscape phones (tested on a **Realme C20**, 1600×720, 1.7 GB RAM) paired with an **ELM327 v2.1** Bluetooth adapter and a **Royal Enfield Scram 411** (configurable for other motorcycles and cars).
+
 
 > **Download Latest Debug APK:** [bikepilot-headunit-debug.apk](https://github.com/bwrmahanthu/bikepilot-headunit/releases/download/latest-debug/bikepilot-headunit-debug.apk)  
 > Signed consistently across releases — install updates in-place (`adb install -r`) to preserve odometer, trips, fuel calibration, and settings.
