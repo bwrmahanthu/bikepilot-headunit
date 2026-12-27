@@ -73,6 +73,15 @@ enum class FuelTrimStatus(val label: String) {
     AIR_LEAK("AIR LEAK")
 }
 
+enum class EcoState(val label: String) {
+    STANDBY("STANDBY"),
+    IDLE("IDLE"),
+    OPTIMAL("OPTIMAL"),
+    GOOD("GOOD"),
+    MODERATE("ECO DIP"),
+    PUSHING("HIGH LOAD")
+}
+
 /** Adaptive ELM327 secondary-PID polling cadence matched to the visible tab. */
 enum class ActiveTabMode {
     FULL_ADV,
@@ -379,5 +388,8 @@ data class BikeTelemetry(
     val crankWeak: Boolean = false,
     val effectiveAmberRpm: Int = 0,
     val effectiveRedlineRpm: Int = 0,
-    val coldRedlineActive: Boolean = false
+    val coldRedlineActive: Boolean = false,
+    val ecoPct: Int = 0,
+    val ecoState: EcoState = EcoState.STANDBY,
+    val ecoHint: String = "STANDBY"
 )

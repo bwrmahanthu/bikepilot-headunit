@@ -195,6 +195,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     // Cluster views
     private lateinit var clusterRpmBar: CurvedRpmBarView
     private lateinit var clusterShiftLights: ShiftLightsBarView
+    private lateinit var clusterEcoIndicator: EcoIndicatorView
     private lateinit var tvClusterSpeed: TextView
     private lateinit var tvClusterSpeedUnit: TextView
     private lateinit var tvClusterGear: TextView
@@ -218,6 +219,7 @@ class BikeDashboardActivity : SurfaceActivity() {
 
     // Dashboard views
     private lateinit var rpmBarDashboard: HorizontalCurvedRpmBarView
+    private lateinit var dashEcoIndicator: EcoIndicatorView
     private lateinit var tvGearValue: TextView
     private lateinit var tvDashScore: TextView
     private lateinit var tvSpeedValue: TextView
@@ -600,6 +602,8 @@ class BikeDashboardActivity : SurfaceActivity() {
         rpmBarDashboard.setLightMode(light)
         clusterRpmBar.setLightMode(light)
         clusterShiftLights.setLightMode(light)
+        clusterEcoIndicator.setLightMode(light)
+        dashEcoIndicator.setLightMode(light)
         tachStylePreview.setLightMode(light)
         refreshTachTargetButtonStyles()
         refreshTachStyleButtonStyles()
@@ -763,6 +767,8 @@ class BikeDashboardActivity : SurfaceActivity() {
         // Cluster
         clusterRpmBar = findViewById(R.id.cluster_rpm_bar)
         clusterShiftLights = findViewById(R.id.cluster_shift_lights)
+        clusterEcoIndicator = findViewById(R.id.cluster_eco_indicator)
+        clusterEcoIndicator.setCompact(false)
         tvClusterSpeed = findViewById(R.id.tv_cluster_speed)
         tvClusterSpeedUnit = findViewById(R.id.tv_cluster_speed_unit)
         tvClusterGear = findViewById(R.id.tv_cluster_gear)
@@ -785,6 +791,8 @@ class BikeDashboardActivity : SurfaceActivity() {
 
         // Dashboard
         rpmBarDashboard = findViewById(R.id.rpm_bar_dashboard)
+        dashEcoIndicator = findViewById(R.id.dash_eco_indicator)
+        dashEcoIndicator.setCompact(true)
         tvGearValue = findViewById(R.id.tv_gear_value)
         tvDashScore = findViewById(R.id.tv_dash_score)
         tvSpeedValue = findViewById(R.id.tv_speed_value)
@@ -2578,6 +2586,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         // --- TAB-GATED: DASHBOARD ---
         if (activeTab == Tab.DASHBOARD) {
             rpmBarDashboard.setRpm(t.rpm)
+            dashEcoIndicator.updateEco(t.ecoPct, t.ecoState, t.ecoHint)
 
             val gearDisplay = if (profile.hasPrnd && t.gearNumber > 0) {
                 t.gearNumber.toString()
@@ -2677,6 +2686,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         if (activeTab == Tab.CLUSTER) {
             clusterRpmBar.setRpm(t.rpm)
             clusterShiftLights.setRpm(t.rpm)
+            clusterEcoIndicator.updateEco(t.ecoPct, t.ecoState, t.ecoHint)
 
             val cSpeedStr = BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)
             if (cSpeedStr != lastClusterSpeedStr) {

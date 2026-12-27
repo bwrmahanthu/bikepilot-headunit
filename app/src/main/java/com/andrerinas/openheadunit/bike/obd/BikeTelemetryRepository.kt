@@ -140,6 +140,7 @@ class BikeTelemetryRepository(
         best40to80Sec = settings.bikeBest40to80Sec
     )
     private val elevationTracker = ElevationTracker()
+    private val economyAnalyzer = EconomyAnalyzer()
 
     private val stateLock = Any()
 
@@ -776,6 +777,19 @@ class BikeTelemetryRepository(
                 coolantTempC = frame.coolantTempC,
                 enabled = settings.bikeDynamicColdRedline
             )
+            val eco = economyAnalyzer.update(
+                rpm = frame.rpm,
+                speedKmh = speedKmh,
+                throttlePct = frame.throttlePct,
+                instantFuelKmL = instFuel,
+                avgFuelKmL = avgFuel,
+                coolantTempC = frame.coolantTempC,
+                fuelTrimStatus = fuelTrimTracker.status,
+                effectiveAmberRpm = effRedline.amberRpm,
+                effectiveRedlineRpm = effRedline.redlineRpm,
+                dtSec = dtSec,
+                profile = profile
+            )
 
             val rawSnap = _telemetry.value.copy(
                 rpm = frame.rpm,
@@ -823,7 +837,10 @@ class BikeTelemetryRepository(
                 crankWeak = crankDipTracker.isWeak,
                 effectiveAmberRpm = effRedline.amberRpm,
                 effectiveRedlineRpm = effRedline.redlineRpm,
-                coldRedlineActive = effRedline.coldRedlineActive
+                coldRedlineActive = effRedline.coldRedlineActive,
+                ecoPct = eco.pct,
+                ecoState = eco.state,
+                ecoHint = eco.hint
             )
             rawSnap.copy(
                 warmUp = BikeAnalytics.evaluateWarmUp(rawSnap),
@@ -996,6 +1013,19 @@ class BikeTelemetryRepository(
                 coolantTempC = coolant,
                 enabled = settings.bikeDynamicColdRedline
             )
+            val eco = economyAnalyzer.update(
+                rpm = rpm,
+                speedKmh = speedKmh,
+                throttlePct = throttle,
+                instantFuelKmL = instFuel,
+                avgFuelKmL = avgFuel,
+                coolantTempC = coolant,
+                fuelTrimStatus = fuelTrimTracker.status,
+                effectiveAmberRpm = effRedline.amberRpm,
+                effectiveRedlineRpm = effRedline.redlineRpm,
+                dtSec = dtSec,
+                profile = profile
+            )
 
             val rawSnap = cur.copy(
                 rpm = rpm,
@@ -1041,7 +1071,10 @@ class BikeTelemetryRepository(
                 crankWeak = crankDipTracker.isWeak,
                 effectiveAmberRpm = effRedline.amberRpm,
                 effectiveRedlineRpm = effRedline.redlineRpm,
-                coldRedlineActive = effRedline.coldRedlineActive
+                coldRedlineActive = effRedline.coldRedlineActive,
+                ecoPct = eco.pct,
+                ecoState = eco.state,
+                ecoHint = eco.hint
             )
             rawSnap.copy(
                 warmUp = BikeAnalytics.evaluateWarmUp(rawSnap),

@@ -607,3 +607,186 @@ class CrankDipTracker(
         private const val CRANK_WINDOW_MS = 3_000L
     }
 }
+
+data class EcoSnapshot(
+    val pct: Int = 0,
+    val state: EcoState = EcoState.STANDBY,
+    val hint: String = "STANDBY"
+)
+
+/**
+ * Computes a smooth 0–100% live Economy / Optimal-Running Index from 6 real ECU signals:
+ * 1. Optimal RPM / gear band (28%)
+ * 2. Instant fuel efficiency vs baseline (28%)
+ * 3. Throttle discipline & smoothness (20%)
+ * 4. Engine warm-up / thermal window (12%)
+ * 5. Fuel-trim mixture health (7%)
+ * 6. Braking / decel smoothness (5%)
+ */
+class EconomyAnalyzer {
+    private var smoothedPct: Float = 0f
+    private var prevSpeedKmh: Float = 0f
+    private var prevThrottlePct: Float = 0f
+    private var hasSample: Boolean = false
+
+    fun reset() {
+        smoothedPct = 0f
+        prevSpeedKmh = 0f
+        prevThrottlePct = 0f
+        hasSample = false
+    }
+
+    fun update(
+        rpm: Int,
+        speedKmh: Float,
+        throttlePct: Float,
+        instantFuelKmL: Float,
+        avgFuelKmL: Float,
+        coolantTempC: Int,
+        fuelTrimStatus: FuelTrimStatus,
+        effectiveAmberRpm: Int,
+        effectiveRedlineRpm: Int,
+        dtSec: Float,
+        profile: VehicleProfile
+    ): EcoSnapshot {
+        if (rpm < 250) {
+            prevSpeedKmh = speedKmh
+            prevThrottlePct = throttlePct
+            if (hasSample) {
+                smoothedPct = (smoothedPct * 0.72f).coerceAtLeast(0f)
+                if (smoothedPct < 1f) {
+                    smoothedPct = 0f
+                    hasSample = false
+                }
+            }
+            return EcoSnapshot(0, EcoState.STANDBY, "STANDBY")
+        }
+
+        val safeDt = dtSec.coerceIn(0.05f, 1.5f)
+        val decelRate = if (hasSample) (speedKmh - prevSpeedKmh) / safeDt else 0f
+        val thrRate = if (hasSample) abs(throttlePct - prevThrottlePct) / safeDt else 0f
+        prevSpeedKmh = speedKmh
+        prevThrottlePct = throttlePct
+
+        if (speedKmh < 3.0f) {
+            val idleTarget = if (coolantTempC in 1..54) 48f else 62f
+            smoothedPct = if (!hasSample) idleTarget else smoothedPct * 0.85f + idleTarget * 0.15f
+            hasSample = true
+            val hint = if (coolantTempC in 1..54) "WARMING" else "IDLE"
+            return EcoSnapshot(smoothedPct.toInt().coerceIn(0, 100), EcoState.IDLE, hint)
+        }
+
+        val top = profile.topRpm.coerceAtLeast(4000).toFloat()
+        val amber = (if (effectiveAmberRpm > 0) effectiveAmberRpm else profile.amberRpm).toFloat()
+        val redline = (if (effectiveRedlineRpm > 0) effectiveRedlineRpm else profile.redlineRpm).toFloat()
+        val rpmF = rpm.toFloat()
+
+        // 1. Optimal RPM / gear band (28%)
+        val lugging = rpmF < top * 0.24f && speedKmh > 25f && throttlePct > 35f
+        val rpmScore = when {
+            lugging -> 35f
+            rpmF >= redline -> 5f
+            rpmF >= amber -> 28f
+            rpmF in (top * 0.28f)..(top * 0.64f) -> 100f
+            rpmF > (top * 0.64f) -> {
+                val t = ((rpmF - top * 0.64f) / (amber - top * 0.64f).coerceAtLeast(250f)).coerceIn(0f, 1f)
+                100f - t * 65f
+            }
+            else -> 78f
+        }
+
+        // 2. Instant fuel efficiency vs baseline (28%)
+        val coasting = speedKmh > 10f && throttlePct <= 3.0f
+        val base = profile.baselineKmL.coerceAtLeast(5f)
+        val liveFuel = when {
+            coasting -> base * 1.4f
+            instantFuelKmL in 1.0f..99.9f -> instantFuelKmL
+            avgFuelKmL in 1.0f..99.9f -> avgFuelKmL
+            else -> base * 0.85f
+        }
+        val fuelRatio = (liveFuel / base).coerceIn(0.25f, 1.4f)
+        val fuelScore = when {
+            coasting -> 100f
+            fuelRatio >= 1.15f -> 100f
+            fuelRatio >= 1.0f -> 84f + ((fuelRatio - 1.0f) / 0.15f) * 16f
+            else -> ((fuelRatio - 0.35f) / 0.65f * 84f).coerceIn(8f, 84f)
+        }
+
+        // 3. Throttle discipline & smoothness (20%)
+        val thrBase = when {
+            throttlePct <= 32f -> 100f
+            throttlePct <= 55f -> 100f - ((throttlePct - 32f) / 23f) * 25f
+            throttlePct <= 75f -> 75f - ((throttlePct - 55f) / 20f) * 35f
+            else -> (40f - ((throttlePct - 75f) / 25f) * 32f).coerceIn(8f, 40f)
+        }
+        val spikePenalty = ((thrRate - 28f) * 0.9f).coerceIn(0f, 35f)
+        val thrScore = (thrBase - spikePenalty).coerceIn(5f, 100f)
+
+        // 4. Engine warm-up / thermal window (12%)
+        val warmMax = (profile.coolantWarnC - 15).coerceAtLeast(95)
+        val thermalScore = when {
+            coolantTempC <= 0 -> 80f
+            coolantTempC >= profile.coolantWarnC - 4 -> 22f
+            coolantTempC > warmMax -> 65f
+            coolantTempC >= 70 -> 100f
+            coolantTempC >= 55 -> 72f + ((coolantTempC - 55f) / 15f) * 28f
+            else -> {
+                val coldPenalty = if (rpmF > amber * 0.85f) 28f else 0f
+                (52f - coldPenalty).coerceIn(15f, 60f)
+            }
+        }
+
+        // 5. Fuel-trim mixture health (7%)
+        val trimScore = when (fuelTrimStatus) {
+            FuelTrimStatus.OK, FuelTrimStatus.UNKNOWN -> 100f
+            FuelTrimStatus.RUNNING_LEAN, FuelTrimStatus.RUNNING_RICH -> 52f
+            FuelTrimStatus.AIR_LEAK -> 28f
+        }
+
+        // 6. Braking / decel smoothness (5%)
+        val decelScore = when {
+            decelRate < -14f -> 20f
+            decelRate < -8f -> 58f
+            else -> 100f
+        }
+
+        val instant = (
+            rpmScore * 0.28f +
+                fuelScore * 0.28f +
+                thrScore * 0.20f +
+                thermalScore * 0.12f +
+                trimScore * 0.07f +
+                decelScore * 0.05f
+            ).coerceIn(0f, 100f)
+
+        smoothedPct = if (!hasSample) instant else (smoothedPct * 0.82f + instant * 0.18f)
+        hasSample = true
+        val pct = smoothedPct.toInt().coerceIn(0, 100)
+
+        val state = when {
+            pct >= 78 -> EcoState.OPTIMAL
+            pct >= 56 -> EcoState.GOOD
+            pct >= 36 -> EcoState.MODERATE
+            else -> EcoState.PUSHING
+        }
+
+        val hint = when {
+            coolantTempC >= profile.coolantWarnC - 4 && coolantTempC > 0 -> "HOT ENG"
+            coasting -> "COASTING"
+            rpmF >= amber -> "HIGH RPM"
+            lugging -> "LUGGING"
+            throttlePct > 72f -> "HARD THR"
+            coolantTempC in 1..54 -> "WARMING"
+            fuelTrimStatus == FuelTrimStatus.AIR_LEAK -> "AIR LEAK"
+            fuelTrimStatus == FuelTrimStatus.RUNNING_LEAN -> "LEAN MIX"
+            fuelTrimStatus == FuelTrimStatus.RUNNING_RICH -> "RICH MIX"
+            decelRate < -10f -> "HARD BRK"
+            state == EcoState.OPTIMAL -> "OPTIMAL"
+            state == EcoState.GOOD -> "CRUISING"
+            state == EcoState.MODERATE -> "ECO DIP"
+            else -> "PUSHING"
+        }
+
+        return EcoSnapshot(pct, state, hint)
+    }
+}
