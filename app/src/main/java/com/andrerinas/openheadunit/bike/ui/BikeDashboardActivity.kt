@@ -209,6 +209,10 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var tvClusterTemp: TextView
     private lateinit var tvClusterAvgFuel: TextView
     private lateinit var tvClusterInstFuel: TextView
+    private lateinit var tvClusterTile1Label: TextView
+    private lateinit var tvClusterTile1Value: TextView
+    private lateinit var tvClusterTile2Label: TextView
+    private lateinit var tvClusterTile2Value: TextView
 
     // Bottom nav items
     private data class NavTabViews(
@@ -274,6 +278,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     private val tachStyleButtons = ArrayList<TextView>()
     private val tachAccentButtons = ArrayList<TextView>()
     private enum class TachTarget { CLUSTER, DASHBOARD, BOTH }
+    private enum class EditableSlot { DASH_GEAR, CLUSTER_GEAR, CLUSTER_TILE1, CLUSTER_TILE2 }
     private var selectedTachTarget: TachTarget = TachTarget.BOTH
     private lateinit var tvFuelCalStatus: TextView
     private var lastAlertLevel: ShiftAlertLevel = ShiftAlertLevel.NONE
@@ -307,6 +312,12 @@ class BikeDashboardActivity : SurfaceActivity() {
     private var lastClusterGearStr: String = ""
     private var lastClusterGearLabelStr: String = ""
     private var lastClusterSlotMode: String = ""
+    private var lastClusterTile1Mode: String = ""
+    private var lastClusterTile1LabelStr: String = ""
+    private var lastClusterTile1ValueStr: String = ""
+    private var lastClusterTile2Mode: String = ""
+    private var lastClusterTile2LabelStr: String = ""
+    private var lastClusterTile2ValueStr: String = ""
     private var lastClusterThrStr: String = ""
     private var lastDashGearLabelStr: String = ""
     private var lastDashSlotMode: String = ""
@@ -655,6 +666,12 @@ class BikeDashboardActivity : SurfaceActivity() {
         lastClusterGearStr = ""
         lastClusterGearLabelStr = ""
         lastClusterSlotMode = ""
+        lastClusterTile1Mode = ""
+        lastClusterTile1LabelStr = ""
+        lastClusterTile1ValueStr = ""
+        lastClusterTile2Mode = ""
+        lastClusterTile2LabelStr = ""
+        lastClusterTile2ValueStr = ""
         lastClusterThrStr = ""
         lastDashGearLabelStr = ""
         lastDashSlotMode = ""
@@ -801,6 +818,10 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvClusterTemp = findViewById(R.id.tv_cluster_temp)
         tvClusterAvgFuel = findViewById(R.id.tv_cluster_avg_fuel)
         tvClusterInstFuel = findViewById(R.id.tv_cluster_inst_fuel)
+        tvClusterTile1Label = findViewById(R.id.tv_cluster_tile1_label)
+        tvClusterTile1Value = findViewById(R.id.tv_cluster_tile1_value)
+        tvClusterTile2Label = findViewById(R.id.tv_cluster_tile2_label)
+        tvClusterTile2Value = findViewById(R.id.tv_cluster_tile2_value)
 
         findViewById<View>(R.id.side_btn_obd_status).setOnClickListener { applyTab(Tab.DIAGNOSTICS) }
         findViewById<View>(R.id.side_btn_aa_status).setOnClickListener { applyTab(Tab.NAVIGATION) }
@@ -1082,7 +1103,10 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
         dashEcoIndicator.visibility = if (settings.bikeDashEcoBarEnabled) View.VISIBLE else View.GONE
         cardDashGear.setOnClickListener {
-            showGearSlotPickerDialog(isCluster = false)
+            showSlotPickerDialog(EditableSlot.DASH_GEAR)
+        }
+        findViewById<View>(R.id.cell_dash_avg_fuel).setOnClickListener {
+            showResetAvgFuelDialog()
         }
         findViewById<View>(R.id.card_dash_trip_a).setOnClickListener {
             AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
@@ -1111,7 +1135,16 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
         clusterEcoIndicator.visibility = if (settings.bikeClusterEcoBarEnabled) View.VISIBLE else View.GONE
         cellClusterGear.setOnClickListener {
-            showGearSlotPickerDialog(isCluster = true)
+            showSlotPickerDialog(EditableSlot.CLUSTER_GEAR)
+        }
+        findViewById<View>(R.id.cell_cluster_tile1).setOnClickListener {
+            showSlotPickerDialog(EditableSlot.CLUSTER_TILE1)
+        }
+        findViewById<View>(R.id.cell_cluster_tile2).setOnClickListener {
+            showSlotPickerDialog(EditableSlot.CLUSTER_TILE2)
+        }
+        findViewById<View>(R.id.cell_cluster_avg_fuel).setOnClickListener {
+            showResetAvgFuelDialog()
         }
         findViewById<View>(R.id.cell_cluster_trip1).setOnClickListener {
             AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
@@ -1123,6 +1156,17 @@ class BikeDashboardActivity : SurfaceActivity() {
                 }
                 .show()
         }
+    }
+
+    private fun showResetAvgFuelDialog() {
+        AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
+            .setTitle(R.string.bike_cluster_reset_avg_title)
+            .setMessage(R.string.bike_cluster_reset_avg_msg)
+            .setNegativeButton(R.string.bike_cancel, null)
+            .setPositiveButton(R.string.bike_reset) { _, _ ->
+                telemetryRepo.resetAvgFuel()
+            }
+            .show()
     }
 
     private fun showEditOdometerDialog() {
@@ -2038,8 +2082,19 @@ class BikeDashboardActivity : SurfaceActivity() {
         AdvancedPidItem.MONITOR_CYCLE -> "MONITORS"
     }
 
-    private fun showGearSlotPickerDialog(isCluster: Boolean) {
-        val current = if (isCluster) settings.bikeClusterGearSlot else settings.bikeDashGearSlot
+    private fun showSlotPickerDialog(slot: EditableSlot) {
+        val current = when (slot) {
+            EditableSlot.DASH_GEAR -> settings.bikeDashGearSlot
+            EditableSlot.CLUSTER_GEAR -> settings.bikeClusterGearSlot
+            EditableSlot.CLUSTER_TILE1 -> settings.bikeClusterTile1Slot
+            EditableSlot.CLUSTER_TILE2 -> settings.bikeClusterTile2Slot
+        }
+        val title = when (slot) {
+            EditableSlot.DASH_GEAR -> "Dashboard Slot Metric"
+            EditableSlot.CLUSTER_GEAR -> "Cluster Slot Metric"
+            EditableSlot.CLUSTER_TILE1 -> "Cluster Tile 1 Metric"
+            EditableSlot.CLUSTER_TILE2 -> "Cluster Tile 2 Metric"
+        }
         val keys = ArrayList<String>(AdvancedPidItem.entries.size + 2)
         val labels = ArrayList<String>(AdvancedPidItem.entries.size + 2)
         keys.add("GEAR")
@@ -2052,19 +2107,34 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
         val checkedIdx = keys.indexOf(current).coerceAtLeast(0)
         AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
-            .setTitle(if (isCluster) "Cluster Slot Metric" else "Dashboard Slot Metric")
+            .setTitle(title)
             .setSingleChoiceItems(labels.toTypedArray(), checkedIdx) { dialog, which ->
                 val chosen = keys[which]
-                if (isCluster) {
-                    settings.bikeClusterGearSlot = chosen
-                    lastClusterSlotMode = ""
-                    lastClusterGearStr = ""
-                    lastClusterGearLabelStr = ""
-                } else {
-                    settings.bikeDashGearSlot = chosen
-                    lastDashSlotMode = ""
-                    lastGearStr = ""
-                    lastDashGearLabelStr = ""
+                when (slot) {
+                    EditableSlot.DASH_GEAR -> {
+                        settings.bikeDashGearSlot = chosen
+                        lastDashSlotMode = ""
+                        lastGearStr = ""
+                        lastDashGearLabelStr = ""
+                    }
+                    EditableSlot.CLUSTER_GEAR -> {
+                        settings.bikeClusterGearSlot = chosen
+                        lastClusterSlotMode = ""
+                        lastClusterGearStr = ""
+                        lastClusterGearLabelStr = ""
+                    }
+                    EditableSlot.CLUSTER_TILE1 -> {
+                        settings.bikeClusterTile1Slot = chosen
+                        lastClusterTile1Mode = ""
+                        lastClusterTile1LabelStr = ""
+                        lastClusterTile1ValueStr = ""
+                    }
+                    EditableSlot.CLUSTER_TILE2 -> {
+                        settings.bikeClusterTile2Slot = chosen
+                        lastClusterTile2Mode = ""
+                        lastClusterTile2LabelStr = ""
+                        lastClusterTile2ValueStr = ""
+                    }
                 }
                 telemetryRepo.refreshSecondaryPidFilter()
                 renderTelemetry(latestTelemetry, currentProfile)
@@ -2329,7 +2399,10 @@ class BikeDashboardActivity : SurfaceActivity() {
             updateThrottleChart(telemetryRepo.throttleHistory.value)
         }
 
-        // Keep the single persistent AA projection host mounted; NEVER use GONE or removeView.
+        // Keep the single persistent AA projection host mounted and VISIBLE across all tabs.
+        // INVISIBLE/GONE on a SurfaceView's parent destroys its Surface on API 29 and leaves the
+        // decoder without a valid output target; non-AA tabs cover the host with their own opaque
+        // full-screen view instead.
         if (tab == Tab.DASHBOARD || tab == Tab.NAVIGATION) {
             aaHostContainer.visibility = View.VISIBLE
             updateAaContainerLayout(tab)
@@ -2348,8 +2421,18 @@ class BikeDashboardActivity : SurfaceActivity() {
         } else {
             projectionController.setVideoContentMarginsEnabled(false)
             projectionController.setFitMode(Settings.VideoFitMode.CONTAIN)
-            aaHostContainer.visibility = View.INVISIBLE
+            aaHostContainer.visibility = View.VISIBLE
             projectionController.setProjectionVisible(false)
+            val activeTabView = when (tab) {
+                Tab.CLUSTER -> viewTabCluster
+                Tab.ADVANCED_CLUSTER -> viewTabAdvCluster
+                Tab.TELEMETRY -> viewTabTelemetry
+                Tab.MEDIA -> viewTabMedia
+                Tab.DIAGNOSTICS -> viewTabDiagnostics
+                Tab.SETTINGS -> viewTabSettings
+                else -> null
+            }
+            activeTabView?.bringToFront()
         }
 
         updateBottomNavStyles(tab)
@@ -2944,6 +3027,42 @@ class BikeDashboardActivity : SurfaceActivity() {
             if (cVal != lastClusterGearStr) {
                 lastClusterGearStr = cVal
                 tvClusterGear.text = cVal
+            }
+
+            val (t1Mode, t1Label, t1Val) = resolveSlotDisplay(settings.bikeClusterTile1Slot, t, profile)
+            if (t1Mode != lastClusterTile1Mode) {
+                lastClusterTile1Mode = t1Mode
+                val empty = t1Mode == "NONE"
+                val labelColor = themeHelper.textMuted(isLightMode)
+                tvClusterTile1Label.setTextColor(labelColor)
+                tvClusterTile1Value.setTextColor(if (empty) labelColor else themeHelper.textPrimary(isLightMode))
+            }
+            val t1LabelText = if (t1Label.isEmpty()) getString(R.string.bike_cluster_tile_add) else t1Label
+            if (t1LabelText != lastClusterTile1LabelStr) {
+                lastClusterTile1LabelStr = t1LabelText
+                tvClusterTile1Label.text = t1LabelText
+            }
+            if (t1Val != lastClusterTile1ValueStr) {
+                lastClusterTile1ValueStr = t1Val
+                tvClusterTile1Value.text = t1Val
+            }
+
+            val (t2Mode, t2Label, t2Val) = resolveSlotDisplay(settings.bikeClusterTile2Slot, t, profile)
+            if (t2Mode != lastClusterTile2Mode) {
+                lastClusterTile2Mode = t2Mode
+                val empty = t2Mode == "NONE"
+                val labelColor = themeHelper.textMuted(isLightMode)
+                tvClusterTile2Label.setTextColor(labelColor)
+                tvClusterTile2Value.setTextColor(if (empty) labelColor else themeHelper.textPrimary(isLightMode))
+            }
+            val t2LabelText = if (t2Label.isEmpty()) getString(R.string.bike_cluster_tile_add) else t2Label
+            if (t2LabelText != lastClusterTile2LabelStr) {
+                lastClusterTile2LabelStr = t2LabelText
+                tvClusterTile2Label.text = t2LabelText
+            }
+            if (t2Val != lastClusterTile2ValueStr) {
+                lastClusterTile2ValueStr = t2Val
+                tvClusterTile2Value.text = t2Val
             }
 
             val thrPctStr = "${t.throttlePct.toInt()}%"

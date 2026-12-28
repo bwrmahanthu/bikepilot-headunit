@@ -362,8 +362,14 @@ class EmbeddedProjectionController(
     private fun bindSurfaceIfNeeded(surface: Surface, kind: VideoSurfaceKind) {
         if (!surface.isValid) return
         val decoder = safeVideoDecoder() ?: return
-        // Also rebind if decoder stopped on screen_off_sleep even when boundSurface reference matches.
-        if (boundSurface === surface && decoder.hasSurface() && decoder.isCurrentSurface(surface)) {
+        val sameSurface = boundSurface === surface && decoder.isCurrentSurface(surface)
+        if (sameSurface && decoder.hasSurface()) {
+            // SurfaceView kept the same Surface across screen_off_sleep, but the decoder was
+            // stopped. Force a clean rebind on wake/resume so the next frame starts a codec.
+            if (!decoder.isDecodeSessionActive()) {
+                decoder.rebindSurface(surface, kind)
+                AppLog.i("EmbeddedProjectionController: re-bound idle decoder surface ($kind)")
+            }
             return
         }
         boundSurface = surface

@@ -954,6 +954,30 @@ class VideoDecoder(
         }
     }
 
+    /**
+     * Re-attaches [surface] even when it is the same object already stored, stopping any owner
+     * first. Used after `screen_off_sleep` stopped the decoder while the SurfaceView survived, so
+     * the wake path gets a clean codec start rather than relying on a lazy restart.
+     */
+    fun rebindSurface(surface: Surface, kind: VideoSurfaceKind = VideoSurfaceKind.UNKNOWN) {
+        if (!surface.isValid) return
+        synchronized(this) {
+            stop(DecoderStopPolicy.REASON_NEW_SURFACE)
+            mSurface = surface
+            surfaceKind = kind
+            detachedSurface = null
+            lastFrameRenderedMs = 0L
+            keyframeRepair.reset()
+            lastKeyframeFedMs = 0L
+            resetConcealment()
+        }
+    }
+
+    /** True while a codec owner or a start/retirement is in flight (not merely a surface attached). */
+    fun isDecodeSessionActive(): Boolean = synchronized(this) {
+        running || codec != null || softwareVideoDecoder != null || pendingRetirements > 0
+    }
+
     /** True while a valid Surface is attached. */
     fun hasSurface(): Boolean = mSurface?.isValid == true
 

@@ -56,6 +56,24 @@ class BikeTelemetryRepository(
     private var tripFuelUsedL = sanitizeKm(settings.bikeTripFuelUsedL)
     private var tripDistanceKm = resolveInitialTrip1Km()
     private var fuelEmaKmL = sanitizeKm(settings.bikeFuelEmaKmL)
+    private val avgAccumulatorPersisted = settings.hasBikeAvgFuelAccumulator
+    // Independent AVG FUEL accumulator, seeded once from legacy Trip 1 stats on upgrade.
+    private var avgFuelDistanceKm = if (avgAccumulatorPersisted) {
+        sanitizeKm(settings.bikeAvgFuelDistanceKm)
+    } else {
+        tripDistanceKm
+    }
+    private var avgFuelUsedL = if (avgAccumulatorPersisted) {
+        sanitizeKm(settings.bikeAvgFuelUsedL)
+    } else {
+        tripFuelUsedL
+    }
+    // Legacy saved average (before the independent accumulator existed). Used only until the
+    // new accumulator has a meaningful sample; cleared by resetAvgFuel().
+    private var legacyAvgFallbackKmL =
+        if (BikeCalculations.cumulativeAvgKmL(avgFuelDistanceKm, avgFuelUsedL) <= 0f) {
+            sanitizeKm(settings.bikeAvgFuelKmL).coerceIn(0f, 99.9f)
+        } else 0f
     private var avgFuelKmL = resolveInitialAvgFuelKmL()
     private var lastFlushedOdometerKm = odometerKm
     private var lastFlushedTrip1Km = tripDistanceKm
@@ -63,6 +81,8 @@ class BikeTelemetryRepository(
     private var lastFlushedTripFuelL = tripFuelUsedL
     private var lastFlushedAvgFuelKmL = avgFuelKmL
     private var lastFlushedFuelEmaKmL = fuelEmaKmL
+    private var lastFlushedAvgFuelDistanceKm = avgFuelDistanceKm
+    private var lastFlushedAvgFuelUsedL = avgFuelUsedL
     private var lastDistanceFlushMs = 0L
 
     private val fuelTrimTracker = FuelTrimHealthTracker()
@@ -122,6 +142,10 @@ class BikeTelemetryRepository(
     private var latestRawSpeedKmh = 0f
     private var sessionStartMs = 0L
     private var lastSampleMs = 0L
+    private var lastIntegrationMs = 0L
+    private var lastRpmFreshMs = 0L
+    private var lastSpeedFreshMs = 0L
+    private var lastMafFreshMs = 0L
     private var lastHistoryPushMs = 0L
 
     private var maxRpm = 0
@@ -168,8 +192,13 @@ class BikeTelemetryRepository(
                 wantedHex.add(code.substring(2).uppercase(java.util.Locale.US))
             }
         }
-        // Always poll secondary PIDs assigned to Dashboard / Cluster customizable gear slots
-        for (slotName in listOf(settings.bikeDashGearSlot, settings.bikeClusterGearSlot)) {
+        // Always poll secondary PIDs assigned to Dashboard / Cluster customizable slots
+        for (slotName in listOf(
+            settings.bikeDashGearSlot,
+            settings.bikeClusterGearSlot,
+            settings.bikeClusterTile1Slot,
+            settings.bikeClusterTile2Slot
+        )) {
             val item = AdvancedPidItem.entries.firstOrNull { it.name == slotName } ?: continue
             val code = item.pidCode.removeSuffix("*")
             if (code.startsWith("01") && code.length == 4) {
@@ -237,6 +266,10 @@ class BikeTelemetryRepository(
                 rideSavedForSession = false
             }
             lastSampleMs = nowMs()
+            lastIntegrationMs = 0L
+            lastRpmFreshMs = 0L
+            lastSpeedFreshMs = 0L
+            lastMafFreshMs = 0L
             lastHistoryPushMs = 0L
         }
 
@@ -292,6 +325,10 @@ class BikeTelemetryRepository(
                 rideSavedForSession = false
             }
             lastSampleMs = nowMs()
+            lastIntegrationMs = 0L
+            lastRpmFreshMs = 0L
+            lastSpeedFreshMs = 0L
+            lastMafFreshMs = 0L
             lastHistoryPushMs = 0L
         }
 
@@ -390,6 +427,10 @@ class BikeTelemetryRepository(
             lastGearRpm = 0
             latestRawSpeedKmh = 0f
             prevScoreSpeedKmh = 0f
+            lastRpmFreshMs = 0L
+            lastSpeedFreshMs = 0L
+            lastMafFreshMs = 0L
+            lastIntegrationMs = 0L
             fuelTrimTracker.reset()
             val cur = _telemetry.value
             val effRedline = BikeAnalytics.computeEffectiveRedline(_profile.value, 0, settings.bikeDynamicColdRedline)
@@ -527,11 +568,8 @@ class BikeTelemetryRepository(
             rideStartDistKm = 0f
             rideStartFuelL = 0f
             rideSavedForSession = false
-            if (fuelEmaKmL <= 0f && avgFuelKmL > 0f) {
-                fuelEmaKmL = avgFuelKmL
-                lastFlushedFuelEmaKmL = fuelEmaKmL
-                settings.bikeFuelEmaKmL = fuelEmaKmL
-            }
+            // AVG FUEL uses its own accumulator (avgFuelDistanceKm / avgFuelUsedL) and is
+            // deliberately left untouched here.
             val now = nowMs()
             sessionStartMs = now
             persistDistancesLocked(now, force = true)
@@ -549,6 +587,33 @@ class BikeTelemetryRepository(
                 if (preservedAvgKmL > 0f) preservedAvgKmL else _profile.value.baselineKmL,
                 _profile.value.tankCapacityL,
                 0f
+            )
+        )
+    }
+
+    /** Clears the persistent AVG FUEL accumulator and starts a fresh average (leaves trips/odometer intact). */
+    fun resetAvgFuel() {
+        val (baselineKmL, tripKm) = synchronized(stateLock) {
+            avgFuelDistanceKm = 0f
+            avgFuelUsedL = 0f
+            avgFuelKmL = 0f
+            fuelEmaKmL = 0f
+            legacyAvgFallbackKmL = 0f
+            lastFlushedAvgFuelDistanceKm = 0f
+            lastFlushedAvgFuelUsedL = 0f
+            lastFlushedAvgFuelKmL = 0f
+            lastFlushedFuelEmaKmL = 0f
+            settings.bikeAvgFuelKmL = 0f
+            settings.bikeFuelEmaKmL = 0f
+            persistDistancesLocked(nowMs(), force = true)
+            _profile.value.baselineKmL to tripDistanceKm
+        }
+        _telemetry.value = _telemetry.value.copy(
+            avgFuelKmL = 0f,
+            estimatedRangeKm = BikeCalculations.estimateRangeKm(
+                if (baselineKmL > 0f) baselineKmL else 28f,
+                _profile.value.tankCapacityL,
+                tripKm
             )
         )
     }
@@ -752,6 +817,9 @@ class BikeTelemetryRepository(
             trip2DistanceKm += deltaKm
             odometerKm += deltaKm
             tripFuelUsedL += deltaL
+            avgFuelDistanceKm += deltaKm
+            avgFuelUsedL += deltaL
+            updateAvgFuelKmLFromAccumulatorLocked()
             maybePersistDistancesLocked(nowMs)
             if (frame.rpm > maxRpm) maxRpm = frame.rpm
             val speedInt = speedKmh.roundToInt()
@@ -761,10 +829,10 @@ class BikeTelemetryRepository(
             if (instFuel > 1f) {
                 fuelEmaKmL = if (fuelEmaKmL <= 0f) instFuel else fuelEmaKmL * 0.96f + instFuel * 0.04f
             }
-            val avgFuel = BikeCalculations.exactTripAvgKmL(tripDistanceKm, tripFuelUsedL, fuelEmaKmL, profile.baselineKmL)
-            avgFuelKmL = avgFuel
-            val rangeKm = BikeCalculations.estimateRangeKm(avgFuel, profile.tankCapacityL, tripDistanceKm)
-            updateRideScoreLocked(speedKmh, frame.rpm, frame.throttlePct, avgFuel, dtSec, profile)
+            val avgFuel = avgFuelKmL
+            val avgFuelBasis = if (avgFuel > 0f) avgFuel else profile.baselineKmL
+            val rangeKm = BikeCalculations.estimateRangeKm(avgFuelBasis, profile.tankCapacityL, tripDistanceKm)
+            updateRideScoreLocked(speedKmh, frame.rpm, frame.throttlePct, avgFuelBasis, dtSec, profile)
             elevationTracker.update(frame.advanced.altitudeM, tripDistanceKm, speedKmh)
             if (accelTimers.update(frame.speedKmh, nowMs)) {
                 settings.bikeBest0to60Sec = accelTimers.best0to60Sec
@@ -872,8 +940,22 @@ class BikeTelemetryRepository(
         val snapshot = synchronized(stateLock) {
             val dtSec = ((nowMs - lastSampleMs).coerceIn(16L, 2000L)) / 1000f
             lastSampleMs = nowMs
+            // Integration uses true elapsed time between callbacks (no 16 ms floor, which used to
+            // over-count every secondary-PID callback) and skips long gaps instead of inventing
+            // a fixed 2 s of motion after sleep/reconnect.
+            val integrationMs = if (lastIntegrationMs > 0L && nowMs > lastIntegrationMs) {
+                nowMs - lastIntegrationMs
+            } else 0L
+            lastIntegrationMs = nowMs
 
             val cur = _telemetry.value
+            val hasFreshRpm = sample.rpm != null
+            val hasFreshSpeed = sample.speedKmh != null
+            val hasFreshMaf = sample.mafGps != null
+            if (hasFreshRpm) lastRpmFreshMs = nowMs
+            if (hasFreshSpeed) lastSpeedFreshMs = nowMs
+            if (hasFreshMaf) lastMafFreshMs = nowMs
+
             val rpm = sample.rpm ?: cur.rpm
             val rawSpeedKmh = sample.speedKmh?.toFloat()
             val wheelRawSpeed = if (rawSpeedKmh != null) {
@@ -931,6 +1013,22 @@ class BikeTelemetryRepository(
             )
 
             // Exact fuel consumption physics: MAF / (14.7 * cmdLambda) * (1 + STFT + LTFT) / 745 g/L * pumpCorrection.
+            val mafEverSeen = lastMafFreshMs > 0L
+            val rpmFresh = hasFreshRpm || (
+                lastRpmFreshMs > 0L &&
+                    nowMs - lastRpmFreshMs <= RPM_STALE_MS
+                )
+            val engineRunning = rpm > 0 && rpmFresh
+            val speedTrusted = hasFreshSpeed || (
+                lastSpeedFreshMs > 0L &&
+                    nowMs - lastSpeedFreshMs <= SPEED_STALE_MS &&
+                    engineRunning
+                )
+            val mafTrusted = hasFreshMaf || (
+                mafEverSeen &&
+                    nowMs - lastMafFreshMs <= MAF_STALE_MS &&
+                    engineRunning
+                )
             val fuelFlowLph = BikeCalculations.estimateFuelFlowLph(
                 mafGps = maf,
                 speedKmh = speedKmh,
@@ -941,16 +1039,28 @@ class BikeTelemetryRepository(
                 ltftPct = mergedAdv.ltftPct,
                 correctionFactor = settings.bikeFuelCorrectionFactor
             )
-            val instFuel = if (speedKmh >= 2.0f && fuelFlowLph > 0.03f) {
+            val instFuel = if (engineRunning && speedTrusted && speedKmh >= 2.0f && fuelFlowLph > 0.03f) {
                 (speedKmh / fuelFlowLph).coerceIn(0f, 99.9f)
             } else 0f
 
-            val deltaKm = (speedKmh * (dtSec / 3600f)).coerceAtLeast(0f)
-            val deltaL = (fuelFlowLph * (dtSec / 3600f)).coerceAtLeast(0f)
+            // Only integrate with fresh-enough speed/MAF data while the engine is running.
+            // Ignition-off polls reuse stale speed/MAF from the previous running sample and used
+            // to creep the odometer/trip/AVG-fuel accumulators forward.
+            val integrationValid = integrationMs in 1L..MAX_INTEGRATION_GAP_MS
+            val deltaKm = if (integrationValid && engineRunning && speedTrusted) {
+                (speedKmh * (integrationMs / 3_600_000f)).coerceAtLeast(0f)
+            } else 0f
+            val fallbackFlowUsable = !mafEverSeen && (speedTrusted || speedKmh < 2f)
+            val deltaL = if (integrationValid && engineRunning && (mafTrusted || fallbackFlowUsable)) {
+                (fuelFlowLph * (integrationMs / 3_600_000f)).coerceAtLeast(0f)
+            } else 0f
             tripDistanceKm += deltaKm
             trip2DistanceKm += deltaKm
             odometerKm += deltaKm
             tripFuelUsedL += deltaL
+            avgFuelDistanceKm += deltaKm
+            avgFuelUsedL += deltaL
+            updateAvgFuelKmLFromAccumulatorLocked()
             maybePersistDistancesLocked(nowMs)
             if (rpm > maxRpm) maxRpm = rpm
             val speedInt = speedKmh.roundToInt()
@@ -990,10 +1100,10 @@ class BikeTelemetryRepository(
             if (instFuel > 1f) {
                 fuelEmaKmL = if (fuelEmaKmL <= 0f) instFuel else fuelEmaKmL * 0.92f + instFuel * 0.08f
             }
-            val avgFuel = BikeCalculations.exactTripAvgKmL(tripDistanceKm, tripFuelUsedL, fuelEmaKmL, profile.baselineKmL)
-            avgFuelKmL = avgFuel
-            val rangeKm = BikeCalculations.estimateRangeKm(avgFuel, profile.tankCapacityL, tripDistanceKm)
-            updateRideScoreLocked(speedKmh, rpm, throttle, avgFuel, dtSec, profile)
+            val avgFuel = avgFuelKmL
+            val avgFuelBasis = if (avgFuel > 0f) avgFuel else profile.baselineKmL
+            val rangeKm = BikeCalculations.estimateRangeKm(avgFuelBasis, profile.tankCapacityL, tripDistanceKm)
+            updateRideScoreLocked(speedKmh, rpm, throttle, avgFuelBasis, dtSec, profile)
             elevationTracker.update(mergedAdv.altitudeM, tripDistanceKm, wheelRawSpeed)
             if (accelTimers.update(wheelRawSpeed, nowMs)) {
                 settings.bikeBest0to60Sec = accelTimers.best0to60Sec
@@ -1141,15 +1251,21 @@ class BikeTelemetryRepository(
         val trip1Delta = tripDistanceKm - lastFlushedTrip1Km
         val trip2Delta = trip2DistanceKm - lastFlushedTrip2Km
         val fuelDelta = kotlin.math.abs(tripFuelUsedL - lastFlushedTripFuelL)
+        val avgDistanceDelta = kotlin.math.abs(avgFuelDistanceKm - lastFlushedAvgFuelDistanceKm)
+        val avgFuelDelta = kotlin.math.abs(avgFuelUsedL - lastFlushedAvgFuelUsedL)
         val distanceDue = odoDelta >= DISTANCE_FLUSH_KM ||
             trip1Delta >= DISTANCE_FLUSH_KM ||
             trip2Delta >= DISTANCE_FLUSH_KM ||
-            fuelDelta >= 0.01f
+            avgDistanceDelta >= DISTANCE_FLUSH_KM ||
+            fuelDelta >= 0.01f ||
+            avgFuelDelta >= 0.01f
         val timeDue = (nowMs - lastDistanceFlushMs) >= DISTANCE_FLUSH_INTERVAL_MS &&
             (odometerKm != lastFlushedOdometerKm ||
                 tripDistanceKm != lastFlushedTrip1Km ||
                 trip2DistanceKm != lastFlushedTrip2Km ||
                 tripFuelUsedL != lastFlushedTripFuelL ||
+                avgFuelDistanceKm != lastFlushedAvgFuelDistanceKm ||
+                avgFuelUsedL != lastFlushedAvgFuelUsedL ||
                 kotlin.math.abs(avgFuelKmL - lastFlushedAvgFuelKmL) >= 0.05f)
         if (distanceDue || timeDue) {
             persistDistancesLocked(nowMs, force = true)
@@ -1163,14 +1279,19 @@ class BikeTelemetryRepository(
         val fuelDirty = force || kotlin.math.abs(tripFuelUsedL - lastFlushedTripFuelL) >= 0.005f
         val avgDirty = force || kotlin.math.abs(avgFuelKmL - lastFlushedAvgFuelKmL) >= 0.05f
         val emaDirty = force || kotlin.math.abs(fuelEmaKmL - lastFlushedFuelEmaKmL) >= 0.05f
-        if (odoDirty || trip1Dirty || trip2Dirty || fuelDirty || avgDirty || emaDirty) {
+        val avgAccDirty = force ||
+            avgFuelDistanceKm != lastFlushedAvgFuelDistanceKm ||
+            avgFuelUsedL != lastFlushedAvgFuelUsedL
+        if (odoDirty || trip1Dirty || trip2Dirty || fuelDirty || avgDirty || emaDirty || avgAccDirty) {
             settings.saveBikeDistances(
                 odometerKm = odometerKm,
                 trip1Km = tripDistanceKm,
                 trip2Km = trip2DistanceKm,
                 tripFuelUsedL = tripFuelUsedL,
                 avgFuelKmL = avgFuelKmL,
-                fuelEmaKmL = fuelEmaKmL
+                fuelEmaKmL = fuelEmaKmL,
+                avgFuelDistanceKm = avgFuelDistanceKm,
+                avgFuelUsedL = avgFuelUsedL
             )
             lastFlushedOdometerKm = odometerKm
             lastFlushedTrip1Km = tripDistanceKm
@@ -1178,6 +1299,8 @@ class BikeTelemetryRepository(
             lastFlushedTripFuelL = tripFuelUsedL
             lastFlushedAvgFuelKmL = avgFuelKmL
             lastFlushedFuelEmaKmL = fuelEmaKmL
+            lastFlushedAvgFuelDistanceKm = avgFuelDistanceKm
+            lastFlushedAvgFuelUsedL = avgFuelUsedL
         }
         lastDistanceFlushMs = nowMs
     }
@@ -1204,11 +1327,20 @@ class BikeTelemetryRepository(
     }
 
     private fun resolveInitialAvgFuelKmL(): Float {
-        val savedAvg = sanitizeKm(settings.bikeAvgFuelKmL)
-        if (tripDistanceKm >= 0.05f && tripFuelUsedL >= 0.002f) {
-            return (tripDistanceKm / tripFuelUsedL).coerceIn(1.0f, 99.9f)
+        val fromAccumulator = BikeCalculations.cumulativeAvgKmL(avgFuelDistanceKm, avgFuelUsedL)
+        if (fromAccumulator > 0f) return fromAccumulator
+        return legacyAvgFallbackKmL.coerceIn(0f, 99.9f)
+    }
+
+    /** Recomputes AVG FUEL strictly from its independent accumulator; `0` renders as `--`. */
+    private fun updateAvgFuelKmLFromAccumulatorLocked() {
+        val cumulative = BikeCalculations.cumulativeAvgKmL(avgFuelDistanceKm, avgFuelUsedL)
+        if (cumulative > 0f) {
+            avgFuelKmL = cumulative
+            legacyAvgFallbackKmL = 0f
+        } else {
+            avgFuelKmL = legacyAvgFallbackKmL.coerceIn(0f, 99.9f)
         }
-        return savedAvg.coerceIn(0f, 99.9f)
     }
 
     /** Computes smooth 0–10 eco/riding score from efficiency (40%), braking/throttle (30%), and gear RPM band (30%). */
@@ -1269,5 +1401,9 @@ class BikeTelemetryRepository(
         private const val HISTORY_INTERVAL_MS = 250L // ~15 seconds of 60-sample sparkline history
         private const val DISTANCE_FLUSH_KM = 0.5f
         private const val DISTANCE_FLUSH_INTERVAL_MS = 30_000L
+        private const val SPEED_STALE_MS = 2_000L
+        private const val MAF_STALE_MS = 2_500L
+        private const val RPM_STALE_MS = 2_000L
+        private const val MAX_INTEGRATION_GAP_MS = 2_500L
     }
 }

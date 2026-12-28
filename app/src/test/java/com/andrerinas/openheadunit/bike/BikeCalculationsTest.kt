@@ -135,6 +135,14 @@ class BikeCalculationsTest {
 
         // Exact trip average = totalKm / totalFuelL
         assertEquals(30.0f, BikeCalculations.exactTripAvgKmL(15.0f, 0.50f, 20f, 28f), 0.05f)
+        // Dedicated AVG FUEL accumulator: needs meaningful distance + fuel, then exact ratio
+        assertEquals(0f, BikeCalculations.cumulativeAvgKmL(0.04f, 0.001f), 0.001f)
+        assertEquals(0f, BikeCalculations.cumulativeAvgKmL(0.05f, 0.0019f), 0.001f)
+        assertEquals(30.0f, BikeCalculations.cumulativeAvgKmL(15.0f, 0.50f), 0.01f)
+        assertEquals(1.0f, BikeCalculations.cumulativeAvgKmL(1f, 30f), 0.001f)
+        assertEquals(99.9f, BikeCalculations.cumulativeAvgKmL(50f, 0.1f), 0.001f)
+        assertEquals(0f, BikeCalculations.cumulativeAvgKmL(Float.NaN, 1f), 0.001f)
+        assertEquals(0f, BikeCalculations.cumulativeAvgKmL(1f, Float.POSITIVE_INFINITY), 0.001f)
         assertEquals("02:05", BikeCalculations.formatRunTime(125))
         assertEquals("1:01:05", BikeCalculations.formatRunTime(3665))
         assertEquals("Open Loop", BikeCalculations.decodeFuelSystemStatus(0x01))

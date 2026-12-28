@@ -188,6 +188,17 @@ object BikeCalculations {
     }
 
     /**
+     * Cumulative fuel economy (`distanceKm / fuelUsedL`) for the dedicated AVG FUEL accumulator.
+     * Returns `0f` until both distance and fuel have crossed the minimum meaningful sample, so the
+     * UI can show `--` after an AVG reset instead of inventing an EMA/baseline value.
+     */
+    fun cumulativeAvgKmL(distanceKm: Float, fuelUsedL: Float): Float {
+        if (!distanceKm.isFinite() || !fuelUsedL.isFinite()) return 0f
+        if (distanceKm < 0.05f || fuelUsedL < 0.002f) return 0f
+        return (distanceKm / fuelUsedL).coerceIn(1.0f, 99.9f)
+    }
+
+    /**
      * Calculates cumulative exact trip fuel economy (`totalDistanceKm / totalFuelUsedL`) when
      * sufficient real trip data has accumulated; falls back smoothly otherwise.
      */

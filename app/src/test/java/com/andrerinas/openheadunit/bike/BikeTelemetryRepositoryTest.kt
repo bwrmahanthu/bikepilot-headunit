@@ -23,6 +23,9 @@ class BikeTelemetryRepositoryTest {
 
         `when`(mockContext.getSharedPreferences(anyString(), anyInt())).thenReturn(mockPrefs)
         `when`(mockPrefs.edit()).thenReturn(mockEditor)
+        `when`(mockPrefs.contains(anyString())).thenAnswer { inv ->
+            store.containsKey(inv.getArgument<String>(0))
+        }
 
         `when`(mockPrefs.getString(anyString(), anyString())).thenAnswer { inv ->
             (store[inv.getArgument<String>(0)] as? String) ?: inv.getArgument<String>(1)
@@ -95,5 +98,101 @@ class BikeTelemetryRepositoryTest {
         assertEquals(2500.5f, repoWithAvg.telemetry.value.odometerKm, 0.001f)
         assertEquals(29.4f, repoWithAvg.telemetry.value.avgFuelKmL, 0.01f)
         assertEquals(29.4f, settings.bikeAvgFuelKmL, 0.01f)
+    }
+
+    @Test
+    fun independentAvgFuelAccumulatorSurvivesTripResetAndResetsIndependently() {
+        val (settings, _) = fakeSettings(
+            mapOf(
+                "bike-odometer-km" to 1000f,
+                "bike-trip1-km" to 10f,
+                "bike-trip2-km" to 4f,
+                "bike-trip-fuel-used-l" to 0.30f,
+                "bike-avg-fuel-kml" to 99.0f, // stale saved value must not override the accumulator
+                "bike-avg-fuel-distance-km" to 20f,
+                "bike-avg-fuel-used-l" to 0.60f
+            )
+        )
+        val repo = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { 2000L })
+
+        // 20 km / 0.60 L -> 33.33 km/L (ignoring stale 99.0 saved average)
+        assertEquals(33.33f, repo.telemetry.value.avgFuelKmL, 0.05f)
+
+        // Resetting Trip 1 clears trip readings but leaves AVG FUEL and its accumulator untouched.
+        repo.resetTrip1()
+        assertEquals(0f, repo.telemetry.value.tripDistanceKm, 0.001f)
+        assertEquals(0f, repo.telemetry.value.tripFuelUsedL, 0.001f)
+        assertEquals(33.33f, repo.telemetry.value.avgFuelKmL, 0.05f)
+        assertEquals(20f, settings.bikeAvgFuelDistanceKm, 0.001f)
+        assertEquals(0.60f, settings.bikeAvgFuelUsedL, 0.001f)
+        assertEquals(1000f, repo.telemetry.value.odometerKm, 0.001f)
+
+        // A fresh repository still restores AVG FUEL from the independent accumulator.
+        val reopened = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { 3000L })
+        assertEquals(33.33f, reopened.telemetry.value.avgFuelKmL, 0.05f)
+
+        // Resetting AVG FUEL clears the accumulator and shows "--" (0f) without touching trips/odo.
+        settings.bikeTrip1Km = 7.5f
+        settings.bikeTripFuelUsedL = 0.25f
+        val beforeReset = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { 4000L })
+        beforeReset.resetAvgFuel()
+        assertEquals(0f, beforeReset.telemetry.value.avgFuelKmL, 0.001f)
+        assertEquals(7.5f, beforeReset.telemetry.value.tripDistanceKm, 0.001f)
+        assertEquals(0.25f, beforeReset.telemetry.value.tripFuelUsedL, 0.001f)
+        assertEquals(1000f, beforeReset.telemetry.value.odometerKm, 0.001f)
+        assertEquals(0f, settings.bikeAvgFuelDistanceKm, 0.001f)
+        assertEquals(0f, settings.bikeAvgFuelUsedL, 0.001f)
+        assertEquals(0f, settings.bikeAvgFuelKmL, 0.001f)
+
+        // Reset persists (including across restart) and does not resurrect the legacy saved average.
+        val afterReset = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { 5000L })
+        assertEquals(0f, afterReset.telemetry.value.avgFuelKmL, 0.001f)
+    }
+
+    @Test
+    fun migratesLegacyTripStatsIntoIndependentAvgAccumulator() {
+        val (settings, _) = fakeSettings(
+            mapOf(
+                "bike-odometer-km" to 27852f,
+                "bike-trip1-km" to 87.51f,
+                "bike-trip-fuel-used-l" to 2.312f,
+                "bike-avg-fuel-kml" to 37.86f
+            )
+        )
+        val repo = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { 1000L })
+        // Seeded from legacy Trip 1 stats on first upgrade: 87.51 / 2.312 = 37.85 km/L.
+        assertEquals(37.85f, repo.telemetry.value.avgFuelKmL, 0.05f)
+        assertEquals(37.86f, settings.bikeAvgFuelKmL, 0.05f)
+
+        repo.resetTrip1()
+        assertEquals(0f, repo.telemetry.value.tripDistanceKm, 0.001f)
+        assertEquals(0f, repo.telemetry.value.tripFuelUsedL, 0.001f)
+        assertEquals(87.51f, settings.bikeAvgFuelDistanceKm, 0.001f)
+        assertEquals(2.312f, settings.bikeAvgFuelUsedL, 0.001f)
+        assertEquals(37.85f, repo.telemetry.value.avgFuelKmL, 0.05f)
+        assertEquals(37.85f, settings.bikeAvgFuelKmL, 0.05f)
+
+        val reopened = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { 2000L })
+        assertEquals(37.85f, reopened.telemetry.value.avgFuelKmL, 0.05f)
+    }
+
+    @Test
+    fun legacySavedAvgFuelIsUsedUntilAccumulatorHasData() {
+        val (settings, _) = fakeSettings(
+            mapOf("bike-avg-fuel-kml" to 29.4f)
+        )
+        val repo = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { 1000L })
+        assertEquals(29.4f, repo.telemetry.value.avgFuelKmL, 0.01f)
+
+        // Older builds had no accumulator keys; after a trip reset the saved average still shows.
+        repo.resetTrip1()
+        assertEquals(29.4f, repo.telemetry.value.avgFuelKmL, 0.01f)
+
+        val reopened = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { 2000L })
+        assertEquals(29.4f, reopened.telemetry.value.avgFuelKmL, 0.01f)
+
+        reopened.resetAvgFuel()
+        val cleared = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { 3000L })
+        assertEquals(0f, cleared.telemetry.value.avgFuelKmL, 0.001f)
     }
 }

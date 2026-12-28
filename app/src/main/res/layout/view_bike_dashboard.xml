@@ -414,9 +414,12 @@
                 android:background="@color/bike_divider" />
 
             <LinearLayout
+                android:id="@+id/cell_dash_avg_fuel"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1.20"
+                android:clickable="true"
+                android:focusable="true"
                 android:gravity="center"
                 android:orientation="vertical">
 

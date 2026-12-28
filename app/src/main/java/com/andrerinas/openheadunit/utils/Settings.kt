@@ -3629,6 +3629,20 @@ class Settings(private val context: Context) {
         get() = prefs.getFloat("bike-fuel-ema-kml", 0.0f)
         set(value) { prefs.edit().putFloat("bike-fuel-ema-kml", value).apply() }
 
+    /** Independent AVG FUEL accumulator distance (km); unaffected by Trip 1 resets. */
+    var bikeAvgFuelDistanceKm: Float
+        get() = prefs.getFloat("bike-avg-fuel-distance-km", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-avg-fuel-distance-km", value).apply() }
+
+    /** Independent AVG FUEL accumulator fuel burned (L); unaffected by Trip 1 resets. */
+    var bikeAvgFuelUsedL: Float
+        get() = prefs.getFloat("bike-avg-fuel-used-l", 0.0f)
+        set(value) { prefs.edit().putFloat("bike-avg-fuel-used-l", value).apply() }
+
+    /** True once the independent AVG FUEL accumulator has been persisted (including after reset). */
+    val hasBikeAvgFuelAccumulator: Boolean
+        get() = prefs.contains("bike-avg-fuel-distance-km") && prefs.contains("bike-avg-fuel-used-l")
+
     /** Atomically persists odometer, trips, and fuel stats in a single SharedPreferences write. */
     fun saveBikeDistances(
         odometerKm: Float,
@@ -3636,7 +3650,9 @@ class Settings(private val context: Context) {
         trip2Km: Float,
         tripFuelUsedL: Float,
         avgFuelKmL: Float,
-        fuelEmaKmL: Float
+        fuelEmaKmL: Float,
+        avgFuelDistanceKm: Float = trip1Km,
+        avgFuelUsedL: Float = tripFuelUsedL
     ) {
         prefs.edit()
             .putFloat("bike-odometer-km", odometerKm)
@@ -3645,6 +3661,8 @@ class Settings(private val context: Context) {
             .putFloat("bike-trip-fuel-used-l", tripFuelUsedL)
             .putFloat("bike-avg-fuel-kml", avgFuelKmL)
             .putFloat("bike-fuel-ema-kml", fuelEmaKmL)
+            .putFloat("bike-avg-fuel-distance-km", avgFuelDistanceKm)
+            .putFloat("bike-avg-fuel-used-l", avgFuelUsedL)
             .apply()
     }
 
@@ -3772,6 +3790,16 @@ class Settings(private val context: Context) {
     var bikeClusterGearSlot: String
         get() = prefs.getString("bike-cluster-gear-slot", "GEAR") ?: "GEAR"
         set(value) { prefs.edit().putString("bike-cluster-gear-slot", value).apply() }
+
+    /** Customizable Cluster tile 1 (below speedometer): "GEAR", "NONE", or an AdvancedPidItem name. */
+    var bikeClusterTile1Slot: String
+        get() = prefs.getString("bike-cluster-tile1-slot", "STFT") ?: "STFT"
+        set(value) { prefs.edit().putString("bike-cluster-tile1-slot", value).apply() }
+
+    /** Customizable Cluster tile 2 (below speedometer): "GEAR", "NONE", or an AdvancedPidItem name. */
+    var bikeClusterTile2Slot: String
+        get() = prefs.getString("bike-cluster-tile2-slot", "TIMING_ADVANCE") ?: "TIMING_ADVANCE"
+        set(value) { prefs.edit().putString("bike-cluster-tile2-slot", value).apply() }
 
     var obdDeviceAddress: String
         get() = prefs.getString("obd-device-address", "") ?: ""
