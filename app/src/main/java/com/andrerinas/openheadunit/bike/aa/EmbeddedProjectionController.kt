@@ -192,6 +192,10 @@ class EmbeddedProjectionController(
     fun onResume() {
         if (isDestroyed) return
         AapService.embeddedProjectionHostActive = true
+        val surface = surfaceView?.holder?.surface ?: boundSurface
+        if (surface != null && surface.isValid) {
+            bindSurfaceIfNeeded(surface, projectionIView.videoSurfaceKind)
+        }
         syncCurrentVideoDimensions()
         applyContainTransform()
         ensureVideoFocusIfConnected()
@@ -229,10 +233,17 @@ class EmbeddedProjectionController(
     /** Shows or hides the embedded projection layers without detaching the Surface. */
     fun setProjectionVisible(visible: Boolean) {
         val targetVisibility = if (visible) View.VISIBLE else View.INVISIBLE
-        projectionView.visibility = targetVisibility
+        // Keep SurfaceView itself VISIBLE so tab switches (parent INVISIBLE) don't destroy its Surface.
+        if (!useSurfaceView) {
+            projectionView.visibility = targetVisibility
+        }
         touchOverlayView.visibility = targetVisibility
         touchOverlayView.isEnabled = visible
         if (visible) {
+            val surface = surfaceView?.holder?.surface ?: boundSurface
+            if (surface != null && surface.isValid) {
+                bindSurfaceIfNeeded(surface, projectionIView.videoSurfaceKind)
+            }
             applyContainTransform()
             ensureVideoFocusIfConnected()
         }
@@ -351,7 +362,8 @@ class EmbeddedProjectionController(
     private fun bindSurfaceIfNeeded(surface: Surface, kind: VideoSurfaceKind) {
         if (!surface.isValid) return
         val decoder = safeVideoDecoder() ?: return
-        if (boundSurface === surface && decoder.isCurrentSurface(surface)) {
+        // Also rebind if decoder stopped on screen_off_sleep even when boundSurface reference matches.
+        if (boundSurface === surface && decoder.hasSurface() && decoder.isCurrentSurface(surface)) {
             return
         }
         boundSurface = surface
@@ -477,14 +489,10 @@ class EmbeddedProjectionController(
                 lp.gravity = Gravity.CENTER
                 surfaceView.layoutParams = lp
             }
-            surfaceView.setBufferSize(videoWidth, videoHeight)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
-                val clipL = ((targetW - vw) / 2f).roundToInt().coerceAtLeast(0)
-                val clipT = ((targetH - vh) / 2f).roundToInt().coerceAtLeast(0)
-                val clipR = (targetW - clipL).coerceAtLeast(clipL)
-                val clipB = (targetH - clipT).coerceAtLeast(clipT)
-                surfaceView.clipBounds = android.graphics.Rect(clipL, clipT, clipR, clipB)
+            if (videoWidth > 0 && videoHeight > 0) {
+                surfaceView.setBufferSize(videoWidth, videoHeight)
             }
+            // Avoid clipBounds on SurfaceView: can blank MediaTek HWComposer overlays with COVER crop.
         }
         syncUiConfigMargins(vw, vh, cw, ch)
     }
