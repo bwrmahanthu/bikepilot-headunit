@@ -234,8 +234,8 @@ class TachometerRenderer(
 
     fun setRpm(rpm: Int, animate: Boolean = true) {
         val clamped = rpm.coerceIn(0, topRpm).toFloat()
-        val now = SystemClock.uptimeMillis()
         if (!animate) {
+            val now = SystemClock.uptimeMillis()
             targetRpm = clamped
             displayedRpm = clamped
             displayVel = 0f
@@ -247,6 +247,10 @@ class TachometerRenderer(
             host.invalidate()
             return
         }
+        // Skip redundant invalidation when the target is unchanged. Active animations already
+        // schedule their own next frame from draw() while stillAnimating is true.
+        if (clamped == targetRpm) return
+        val now = SystemClock.uptimeMillis()
         if (abs(clamped - lastSampleRpm) >= 1f) {
             if (lastSampleMs > 0L) {
                 val rawDt = (now - lastSampleMs).toFloat()

@@ -115,6 +115,7 @@ class RpmGaugeView @JvmOverloads constructor(
     private val colorAmber = Color.parseColor("#F59E0B")
     private val colorOrange = Color.parseColor("#EA580C")
     private val colorRedline = Color.parseColor("#EF4444")
+    private val colorRedlineCore = Color.parseColor("#FFD1DC")
     private val colorTickNormal = Color.parseColor("#E4E4E7")
     private val colorLabel = Color.parseColor("#E4E4E7")
     private val colorSubLabel = Color.parseColor("#8A8A93")
@@ -142,13 +143,16 @@ class RpmGaugeView @JvmOverloads constructor(
 
     fun setRpm(rpm: Int, animate: Boolean = true) {
         val clamped = rpm.coerceIn(0, topRpm).toFloat()
-        targetRpm = clamped
         if (!animate) {
+            targetRpm = clamped
             displayedRpm = clamped
             updateFormattedRpm(displayedRpm.roundToInt())
             invalidate()
             return
         }
+        // Unchanged target while already settled needs no new animation frame.
+        if (clamped == targetRpm) return
+        targetRpm = clamped
         if (lastFrameMs == 0L) {
             lastFrameMs = SystemClock.uptimeMillis()
         }
@@ -469,7 +473,7 @@ class RpmGaugeView @JvmOverloads constructor(
                 Color.green(activeColor),
                 Color.blue(activeColor)
             )
-            activeCorePaint.color = if (displayedRpm >= redlineRpm) Color.parseColor("#FFD1DC") else colorIce
+            activeCorePaint.color = if (displayedRpm >= redlineRpm) colorRedlineCore else colorIce
 
             canvas.drawArc(activeArcRect, START_ANGLE, sweepDeg, false, activeGlowWidePaint)
             canvas.drawArc(activeArcRect, START_ANGLE, sweepDeg, false, activeGlowMidPaint)

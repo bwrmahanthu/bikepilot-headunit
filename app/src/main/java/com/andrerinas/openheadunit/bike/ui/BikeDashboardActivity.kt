@@ -62,6 +62,7 @@ import com.andrerinas.openheadunit.bike.model.DtcCode
 import com.andrerinas.openheadunit.bike.model.DtcSeverity
 import com.andrerinas.openheadunit.bike.model.FuelTrimStatus
 import com.andrerinas.openheadunit.bike.model.FuelUnit
+import com.andrerinas.openheadunit.bike.model.FreezeFrameSnapshot
 import com.andrerinas.openheadunit.bike.model.HealthSeverity
 import com.andrerinas.openheadunit.bike.model.ObdConnectionState
 import com.andrerinas.openheadunit.bike.model.RawPidEntry
@@ -190,8 +191,12 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var advPidPickerContainer: LinearLayout
     private lateinit var tvAdvPidsCount: TextView
     private var enabledAdvPids: MutableSet<AdvancedPidItem> = LinkedHashSet()
-    private val advCardViews = LinkedHashMap<AdvancedPidItem, View>()
+    private val advCardViews = LinkedHashMap<AdvancedPidItem, AdvCardHolder>()
     private val advPickerChips = LinkedHashMap<AdvancedPidItem, TextView>()
+    private lateinit var dashSlotBinding: SlotBinding
+    private lateinit var clusterGearSlotBinding: SlotBinding
+    private lateinit var clusterTile1SlotBinding: SlotBinding
+    private lateinit var clusterTile2SlotBinding: SlotBinding
 
     // Cluster views
     private lateinit var clusterRpmBar: CurvedRpmBarView
@@ -279,7 +284,80 @@ class BikeDashboardActivity : SurfaceActivity() {
     private val tachAccentButtons = ArrayList<TextView>()
     private enum class TachTarget { CLUSTER, DASHBOARD, BOTH }
     private enum class EditableSlot { DASH_GEAR, CLUSTER_GEAR, CLUSTER_TILE1, CLUSTER_TILE2 }
+    private enum class SlotKind { NONE, GEAR, PID }
+
+    private class AdvPidCache {
+        var seen: Boolean = false
+        var f1: Float = Float.NaN
+        var f2: Float = Float.NaN
+        var i1: Int = Int.MIN_VALUE
+        var i2: Int = Int.MIN_VALUE
+        var s1: String? = null
+        var unit: Int = 0
+        var value: String = "--"
+        var sub: String = ""
+
+        fun reset() {
+            seen = false
+            f1 = Float.NaN
+            f2 = Float.NaN
+            i1 = Int.MIN_VALUE
+            i2 = Int.MIN_VALUE
+            s1 = null
+            unit = 0
+            value = "--"
+            sub = ""
+        }
+    }
+
+    private class AdvCardHolder(
+        val item: AdvancedPidItem,
+        val valueView: TextView,
+        val subView: TextView
+    ) {
+        val cache = AdvPidCache()
+        var appliedValue: String? = null
+        var appliedSub: String? = null
+
+        fun reset() {
+            cache.reset()
+            appliedValue = null
+            appliedSub = null
+        }
+    }
+
+    private class SlotBinding(
+        val kind: SlotKind,
+        val item: AdvancedPidItem?,
+        val label: String
+    ) {
+        val mode: String = kind.name
+        val pidCache = AdvPidCache()
+        var gearUseNumber: Boolean? = null
+        var gearNumber: Int = Int.MIN_VALUE
+        var gearLabel: String? = null
+        var gearValue: String = ""
+
+        fun reset() {
+            pidCache.reset()
+            gearUseNumber = null
+            gearNumber = Int.MIN_VALUE
+            gearLabel = null
+            gearValue = ""
+        }
+    }
+
+    private class PidRowHolder(
+        val code: TextView,
+        val name: TextView,
+        val value: TextView,
+        val hex: TextView
+    ) {
+        var lastEntry: RawPidEntry? = null
+    }
+
     private var selectedTachTarget: TachTarget = TachTarget.BOTH
+    private var clusterTileAddLabel: String = "ADD METRIC"
     private lateinit var tvFuelCalStatus: TextView
     private var lastAlertLevel: ShiftAlertLevel = ShiftAlertLevel.NONE
     private var lastWarmupVis: Int = View.GONE
@@ -306,6 +384,21 @@ class BikeDashboardActivity : SurfaceActivity() {
     private var lastRangeStr: String = ""
     private var lastTempColor: Int = 0
     private var lastBattColor: Int = 0
+    private var lastDashScoreRaw: Float = Float.NaN
+    private var lastDashSpeedRaw: Float = Float.NaN
+    private var lastDashSpeedUnit: SpeedUnit? = null
+    private var lastDashThrInt: Int = Int.MIN_VALUE
+    private var lastDashOdoInt: Int = Int.MIN_VALUE
+    private var lastDashTripKm: Float = Float.NaN
+    private var lastDashTripUnit: SpeedUnit? = null
+    private var lastDashBattVolt: Float = Float.NaN
+    private var lastDashTempC: Int = Int.MIN_VALUE
+    private var lastDashTempUnit: TempUnit? = null
+    private var lastDashTempWarnC: Int = Int.MIN_VALUE
+    private var lastDashFuelKmL: Float = Float.NaN
+    private var lastDashFuelUnit: FuelUnit? = null
+    private var lastDashRangeKm: Int = Int.MIN_VALUE
+    private var lastDashRangeUnit: SpeedUnit? = null
 
     // Cluster diff cache
     private var lastClusterSpeedStr: String = ""
@@ -329,6 +422,54 @@ class BikeDashboardActivity : SurfaceActivity() {
     private var lastClusterTempColor: Int = 0
     private var lastClusterAvgFuelStr: String = ""
     private var lastClusterInstFuelStr: String = ""
+    private var lastClusterSpeedRaw: Float = Float.NaN
+    private var lastClusterSpeedUnit: SpeedUnit? = null
+    private var lastClusterThrInt: Int = Int.MIN_VALUE
+    private var lastClusterOdoInt: Int = Int.MIN_VALUE
+    private var lastClusterOdoUnit: SpeedUnit? = null
+    private var lastClusterTripKm: Float = Float.NaN
+    private var lastClusterTripUnit: SpeedUnit? = null
+    private var lastClusterBattVolt: Float = Float.NaN
+    private var lastClusterTempC: Int = Int.MIN_VALUE
+    private var lastClusterTempUnit: TempUnit? = null
+    private var lastClusterTempWarnC: Int = Int.MIN_VALUE
+    private var lastClusterAvgFuelKmL: Float = Float.NaN
+    private var lastClusterAvgFuelUnit: FuelUnit? = null
+    private var lastClusterInstFuelKmL: Float = Float.NaN
+    private var lastClusterInstFuelUnit: FuelUnit? = null
+
+    // Advanced Cluster summary diff cache
+    private var lastAdvSumRpm: Int = Int.MIN_VALUE
+    private var lastAdvSumSpeedKmh: Float = Float.NaN
+    private var lastAdvSumSpeedUnit: SpeedUnit? = null
+    private var lastAdvSumAvgFuelKmL: Float = Float.NaN
+    private var lastAdvSumAvgFuelUnit: FuelUnit? = null
+    private var lastAdvSumInstFuelKmL: Float = Float.NaN
+    private var lastAdvSumInstFuelUnit: FuelUnit? = null
+    private var lastAdvSumFuelUsedL: Float = Float.NaN
+    private var lastAdvSumAltM: Int? = null
+    private var lastAdvHealthSeverity: HealthSeverity? = null
+    private var lastAdvHealthTitle: String? = null
+    private var lastAdvHealthDetail: String? = null
+    private var lastAdvElevGainM: Int = Int.MIN_VALUE
+    private var lastAdvSlopePct: Float = Float.NaN
+
+    // Settings diff cache
+    private var lastSettingsExportCount: Int = -1
+    private var lastTpsPreviewSeen: Boolean = false
+    private var lastTpsPreviewMin: Float = Float.NaN
+    private var lastTpsPreviewMax: Float = Float.NaN
+    private var lastTpsPreviewLive: Float = Float.NaN
+    private var lastGearPreviewGears: Int = -1
+    private var lastGearPreviewCsv: String? = null
+    private var lastGearPreviewLiveActive: Boolean? = null
+    private var lastGearPreviewLiveRatio: Float = Float.NaN
+    private var gearPreviewBase: String = ""
+    private var gearPreviewLiveSuffix: String = ""
+    private var lastFuelCalSeen: Boolean = false
+    private var lastFuelCalFactor: Float = Float.NaN
+    private var lastFuelCalFuel: Float = Float.NaN
+    private var lastFuelCalBest: Float = Float.NaN
 
     // Telemetry tab diff cache
     private var lastTelMaxRpmStr: String = ""
@@ -356,12 +497,26 @@ class BikeDashboardActivity : SurfaceActivity() {
     private var lastDiagCrankStr: String = ""
     private var lastDiagCrankColor: Int = 0
     private var lastDiagFreezeStr: String = ""
+    private var lastDiagHealthSeverity: HealthSeverity? = null
+    private var lastDiagHealthTitle: String? = null
+    private var lastDiagHealthDetail: String? = null
+    private var lastDiagFuelTrimStatus: FuelTrimStatus? = null
+    private var lastDiagFuelTrimSummaryRaw: String? = null
+    private var lastDiagCrankWeak: Boolean? = null
+    private var lastDiagCrankMinVolt: Float = Float.NaN
+    private var lastDiagHealthAlertColor: Int = 0
+    private var lastDiagFreezeSeen: Boolean = false
+    private var lastDiagFreezeFrame: FreezeFrameSnapshot? = null
+    private var lastDiagDtcCodes: List<DtcCode>? = null
 
     // Telemetry views
     private lateinit var chartRpm: TelemetrySparklineView
     private lateinit var chartSpeed: TelemetrySparklineView
     private lateinit var chartTemp: TelemetrySparklineView
     private lateinit var chartThrottle: TelemetrySparklineView
+    private var speedChartBuf: FloatArray = FloatArray(0)
+    private var tempChartBuf: FloatArray = FloatArray(0)
+    private val chartMinMax: FloatArray = FloatArray(2)
     private lateinit var tvStatMaxRpm: TextView
     private lateinit var tvStatMaxSpeed: TextView
     private lateinit var tvStatPeakTemp: TextView
@@ -388,8 +543,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var dtcListContainer: LinearLayout
     private lateinit var tvDtcEmpty: TextView
     private lateinit var pidListContainer: LinearLayout
-    private var lastDtcSignature: String = ""
-    private val pidRowViews = LinkedHashMap<String, View>()
+    private val pidRowViews = LinkedHashMap<String, PidRowHolder>()
 
     // Settings views
     private lateinit var tvSettingsObdDevice: TextView
@@ -501,6 +655,8 @@ class BikeDashboardActivity : SurfaceActivity() {
         sensorTracker = BikeSensorTracker(this, settings)
 
         bindViews()
+        clusterTileAddLabel = getString(R.string.bike_cluster_tile_add)
+        refreshSlotBindings()
         setupDisplayCutoutInsets()
         setupBottomNav()
         setupAaController()
@@ -691,6 +847,78 @@ class BikeDashboardActivity : SurfaceActivity() {
         lastTempStr = ""
         lastFuelStr = ""
         lastRangeStr = ""
+        // Raw-value gates (force one clean re-render after theme/profile changes)
+        lastDashScoreRaw = Float.NaN
+        lastDashSpeedRaw = Float.NaN
+        lastDashSpeedUnit = null
+        lastDashThrInt = Int.MIN_VALUE
+        lastDashOdoInt = Int.MIN_VALUE
+        lastDashTripKm = Float.NaN
+        lastDashTripUnit = null
+        lastDashBattVolt = Float.NaN
+        lastDashTempC = Int.MIN_VALUE
+        lastDashTempUnit = null
+        lastDashTempWarnC = Int.MIN_VALUE
+        lastDashFuelKmL = Float.NaN
+        lastDashFuelUnit = null
+        lastDashRangeKm = Int.MIN_VALUE
+        lastDashRangeUnit = null
+        lastClusterSpeedRaw = Float.NaN
+        lastClusterSpeedUnit = null
+        lastClusterThrInt = Int.MIN_VALUE
+        lastClusterOdoInt = Int.MIN_VALUE
+        lastClusterOdoUnit = null
+        lastClusterTripKm = Float.NaN
+        lastClusterTripUnit = null
+        lastClusterBattVolt = Float.NaN
+        lastClusterTempC = Int.MIN_VALUE
+        lastClusterTempUnit = null
+        lastClusterTempWarnC = Int.MIN_VALUE
+        lastClusterAvgFuelKmL = Float.NaN
+        lastClusterAvgFuelUnit = null
+        lastClusterInstFuelKmL = Float.NaN
+        lastClusterInstFuelUnit = null
+        dashSlotBinding.reset()
+        clusterGearSlotBinding.reset()
+        clusterTile1SlotBinding.reset()
+        clusterTile2SlotBinding.reset()
+        for (holder in pidRowViews.values) {
+            holder.lastEntry = null
+        }
+        // Advanced Cluster caches
+        lastAdvSumRpm = Int.MIN_VALUE
+        lastAdvSumSpeedKmh = Float.NaN
+        lastAdvSumSpeedUnit = null
+        lastAdvSumAvgFuelKmL = Float.NaN
+        lastAdvSumAvgFuelUnit = null
+        lastAdvSumInstFuelKmL = Float.NaN
+        lastAdvSumInstFuelUnit = null
+        lastAdvSumFuelUsedL = Float.NaN
+        lastAdvSumAltM = null
+        lastAdvHealthSeverity = null
+        lastAdvHealthTitle = null
+        lastAdvHealthDetail = null
+        lastAdvElevGainM = Int.MIN_VALUE
+        lastAdvSlopePct = Float.NaN
+        for (holder in advCardViews.values) {
+            holder.reset()
+        }
+        // Settings helper caches
+        lastSettingsExportCount = -1
+        lastTpsPreviewSeen = false
+        lastTpsPreviewMin = Float.NaN
+        lastTpsPreviewMax = Float.NaN
+        lastTpsPreviewLive = Float.NaN
+        lastGearPreviewGears = -1
+        lastGearPreviewCsv = null
+        lastGearPreviewLiveActive = null
+        lastGearPreviewLiveRatio = Float.NaN
+        gearPreviewBase = ""
+        gearPreviewLiveSuffix = ""
+        lastFuelCalSeen = false
+        lastFuelCalFactor = Float.NaN
+        lastFuelCalFuel = Float.NaN
+        lastFuelCalBest = Float.NaN
         lastTelMaxRpmStr = ""
         lastTelMaxSpeedStr = ""
         lastTelPeakTempStr = ""
@@ -707,14 +935,24 @@ class BikeDashboardActivity : SurfaceActivity() {
         lastDiagMilFault = null
         lastDiagHealthText = ""
         lastDiagHealthColor = 0
+        lastDiagHealthSeverity = null
+        lastDiagHealthTitle = null
+        lastDiagHealthDetail = null
         lastDiagAlertVis = -1
+        lastDiagHealthAlertColor = 0
         lastDiagFuelTrimBadge = ""
         lastDiagFuelTrimSummary = ""
         lastDiagFuelTrimColor = 0
+        lastDiagFuelTrimStatus = null
+        lastDiagFuelTrimSummaryRaw = null
         lastDiagCrankStr = ""
         lastDiagCrankColor = 0
+        lastDiagCrankWeak = null
+        lastDiagCrankMinVolt = Float.NaN
         lastDiagFreezeStr = ""
-        lastDtcSignature = ""
+        lastDiagFreezeSeen = false
+        lastDiagFreezeFrame = null
+        lastDiagDtcCodes = null
         lastSettingsObdStatus = ""
         lastEffectiveTopRpm = 0
         lastEffectiveAmberRpm = 0
@@ -1289,12 +1527,20 @@ class BikeDashboardActivity : SurfaceActivity() {
     private fun updateFuelCalStatus() {
         val factor = settings.bikeFuelCorrectionFactor
         val fuel = latestTelemetry.tripFuelUsedL
+        val best = latestTelemetry.best0to60Sec
+        if (lastFuelCalSeen && factor == lastFuelCalFactor && fuel == lastFuelCalFuel && best == lastFuelCalBest) {
+            return
+        }
+        lastFuelCalSeen = true
+        lastFuelCalFactor = factor
+        lastFuelCalFuel = fuel
+        lastFuelCalBest = best
         tvFuelCalStatus.text = String.format(
             Locale.US,
             "Fuel Correction: %.2f× · Tank Used: %.2f L · 0–60 Best: %s",
             factor,
             fuel,
-            if (latestTelemetry.best0to60Sec > 0f) String.format(Locale.US, "%.1fs", latestTelemetry.best0to60Sec) else "--"
+            if (best > 0f) String.format(Locale.US, "%.1fs", best) else "--"
         )
     }
 
@@ -1706,16 +1952,35 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun updateGearCalPreview() {
-        val ratios = BikeCalculations.resolveGearRatios(currentProfile)
-        val listStr = ratios.mapIndexed { idx, r ->
-            String.format(Locale.US, "G%d %.1f", idx + 1, r)
-        }.joinToString(" · ")
-        val liveRatio = if (latestTelemetry.rawSpeedKmh >= 4f && latestTelemetry.rpm >= 800) {
-            String.format(Locale.US, "  |  live: %.1f", latestTelemetry.rpm / latestTelemetry.rawSpeedKmh)
-        } else {
-            ""
+        val gears = currentProfile.totalGears
+        val csv = currentProfile.gearRatiosCsv
+        val rawSpeed = latestTelemetry.rawSpeedKmh
+        val rpm = latestTelemetry.rpm
+        val liveActive = rawSpeed >= 4f && rpm >= 800
+        val liveRatio = if (liveActive) rpm / rawSpeed else 0f
+        var changed = false
+        if (lastGearPreviewGears != gears || lastGearPreviewCsv != csv) {
+            lastGearPreviewGears = gears
+            lastGearPreviewCsv = csv
+            val ratios = BikeCalculations.resolveGearRatios(currentProfile)
+            gearPreviewBase = ratios.mapIndexed { idx, r ->
+                String.format(Locale.US, "G%d %.1f", idx + 1, r)
+            }.joinToString(" · ")
+            changed = true
         }
-        tvGearCalPreview.text = listStr + liveRatio
+        if (lastGearPreviewLiveActive != liveActive || (liveActive && liveRatio != lastGearPreviewLiveRatio)) {
+            lastGearPreviewLiveActive = liveActive
+            lastGearPreviewLiveRatio = liveRatio
+            gearPreviewLiveSuffix = if (liveActive) {
+                String.format(Locale.US, "  |  live: %.1f", liveRatio)
+            } else {
+                ""
+            }
+            changed = true
+        }
+        if (changed) {
+            tvGearCalPreview.text = gearPreviewBase + gearPreviewLiveSuffix
+        }
     }
 
     private fun setupThrottleCalibrationAndExport() {
@@ -1751,6 +2016,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
         findViewById<View>(R.id.btn_export_clear).setOnClickListener {
             telemetryRepo.dataLogger.clear()
+            lastSettingsExportCount = 0
             tvExportStatus.text = "0 rows logged"
             Toast.makeText(this, "Ride log cleared", Toast.LENGTH_SHORT).show()
         }
@@ -1765,10 +2031,18 @@ class BikeDashboardActivity : SurfaceActivity() {
     private fun updateTpsCalPreview() {
         val minP = (etProfileThrMin.text.toString().toFloatOrNull() ?: 0f).coerceIn(0f, 60f)
         val maxP = (etProfileThrMax.text.toString().toFloatOrNull() ?: 100f).coerceIn(minP + 5f, 100f)
+        val liveRaw = latestTelemetry.rawThrottlePct
+        if (lastTpsPreviewSeen && minP == lastTpsPreviewMin && maxP == lastTpsPreviewMax && liveRaw == lastTpsPreviewLive) {
+            return
+        }
+        lastTpsPreviewSeen = true
+        lastTpsPreviewMin = minP
+        lastTpsPreviewMax = maxP
+        lastTpsPreviewLive = liveRaw
         tvTpsCalPreview.text = String.format(
             Locale.US,
             "Raw %.1f%% → 0%%  |  Raw %.1f%% → 100%%  (live raw: %.1f%%)",
-            minP, maxP, latestTelemetry.rawThrottlePct
+            minP, maxP, liveRaw
         )
     }
 
@@ -1786,6 +2060,7 @@ class BikeDashboardActivity : SurfaceActivity() {
             val dir = File(getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "bikepilot_logs").apply { mkdirs() }
             val file = File(dir, "bikepilot_ride_$stamp.$ext")
             file.writeText(content)
+            lastSettingsExportCount = -1
             tvExportStatus.text = "Saved ${file.name} (${logger.count} rows)"
 
             val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
@@ -1911,6 +2186,238 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvAdvPidsCount.text = "${enabledAdvPids.size} / ${AdvancedPidItem.entries.size} shown"
     }
 
+    private fun makeSlotBinding(slotKey: String): SlotBinding {
+        return when (slotKey) {
+            "NONE" -> SlotBinding(SlotKind.NONE, null, "")
+            "GEAR" -> SlotBinding(SlotKind.GEAR, null, getString(R.string.bike_gear_short))
+            else -> {
+                val item = AdvancedPidItem.entries.firstOrNull { it.name == slotKey }
+                if (item != null) {
+                    SlotBinding(SlotKind.PID, item, shortAdvPidLabel(item))
+                } else {
+                    SlotBinding(SlotKind.GEAR, null, getString(R.string.bike_gear_short))
+                }
+            }
+        }
+    }
+
+    private fun refreshSlotBindings() {
+        dashSlotBinding = makeSlotBinding(settings.bikeDashGearSlot)
+        clusterGearSlotBinding = makeSlotBinding(settings.bikeClusterGearSlot)
+        clusterTile1SlotBinding = makeSlotBinding(settings.bikeClusterTile1Slot)
+        clusterTile2SlotBinding = makeSlotBinding(settings.bikeClusterTile2Slot)
+    }
+
+    private fun resolveSlotValue(binding: SlotBinding, t: BikeTelemetry, profile: VehicleProfile): String {
+        return when (binding.kind) {
+            SlotKind.NONE -> "+"
+            SlotKind.GEAR -> {
+                val useNumber = profile.hasPrnd && t.gearNumber > 0
+                if (binding.gearUseNumber != useNumber ||
+                    (useNumber && binding.gearNumber != t.gearNumber) ||
+                    (!useNumber && binding.gearLabel != t.gearLabel)
+                ) {
+                    binding.gearUseNumber = useNumber
+                    binding.gearNumber = t.gearNumber
+                    binding.gearLabel = t.gearLabel
+                    binding.gearValue = if (useNumber) t.gearNumber.toString() else t.gearLabel
+                }
+                binding.gearValue
+            }
+            SlotKind.PID -> {
+                updateAdvPidCache(binding.item!!, t, profile, binding.pidCache)
+                binding.pidCache.value
+            }
+        }
+    }
+
+    private fun sameCacheFloat(a: Float, b: Float): Boolean = java.lang.Float.compare(a, b) == 0
+
+    /**
+     * Collects the raw inputs for an advanced PID, compares them against the cached snapshot,
+     * and only formats value/sub strings when something actually changed.
+     */
+    private fun updateAdvPidCache(
+        item: AdvancedPidItem,
+        t: BikeTelemetry,
+        profile: VehicleProfile,
+        cache: AdvPidCache
+    ): Boolean {
+        val adv = t.advanced
+        var f1 = Float.NaN
+        var f2 = Float.NaN
+        var i1 = Int.MIN_VALUE
+        var i2 = Int.MIN_VALUE
+        var s1: String? = null
+        var unit = 0
+        when (item) {
+            AdvancedPidItem.TIMING_ADVANCE -> f1 = adv.timingAdvanceDeg ?: Float.NaN
+            AdvancedPidItem.STFT -> f1 = adv.stftPct ?: Float.NaN
+            AdvancedPidItem.LTFT -> f1 = adv.ltftPct ?: Float.NaN
+            AdvancedPidItem.BARO_KPA -> i1 = adv.baroKpa ?: Int.MIN_VALUE
+            AdvancedPidItem.ALTITUDE_M -> i1 = adv.altitudeM ?: Int.MIN_VALUE
+            AdvancedPidItem.ENGINE_RUN_TIME -> i1 = adv.runTimeSec ?: Int.MIN_VALUE
+            AdvancedPidItem.FUEL_SYSTEM -> s1 = adv.fuelSystemStatus
+            AdvancedPidItem.CMD_LAMBDA -> f1 = adv.commandedLambda ?: Float.NaN
+            AdvancedPidItem.WB_O2_LAMBDA -> {
+                f1 = adv.widebandO2Lambda ?: Float.NaN
+                f2 = adv.widebandO2VoltageV ?: Float.NaN
+            }
+            AdvancedPidItem.ABS_LOAD -> f1 = adv.absLoadPct ?: Float.NaN
+            AdvancedPidItem.REL_THROTTLE -> f1 = adv.relThrottlePct ?: Float.NaN
+            AdvancedPidItem.INJ_TIMING -> f1 = adv.injectionTimingDeg ?: Float.NaN
+            AdvancedPidItem.EVAP_PURGE -> f1 = adv.evapPurgePct ?: Float.NaN
+            AdvancedPidItem.NB_O2_S1 -> {
+                f1 = adv.narrowbandO2VoltageV ?: Float.NaN
+                f2 = adv.narrowbandO2TrimPct ?: Float.NaN
+            }
+            AdvancedPidItem.CMD_THROTTLE -> f1 = adv.cmdThrottlePct ?: Float.NaN
+            AdvancedPidItem.OIL_TEMP -> {
+                i1 = adv.oilTempC ?: Int.MIN_VALUE
+                unit = profile.tempUnit.ordinal
+            }
+            AdvancedPidItem.MAP_KPA -> i1 = adv.mapKpa ?: Int.MIN_VALUE
+            AdvancedPidItem.MAF_GPS -> f1 = t.mafGps
+            AdvancedPidItem.INST_FUEL -> {
+                f1 = t.instantFuelKmL
+                unit = profile.fuelUnit.ordinal
+            }
+            AdvancedPidItem.FUEL_USED -> f1 = t.tripFuelUsedL
+            AdvancedPidItem.DIST_SINCE_CLEAR -> i1 = adv.distSinceClearKm ?: Int.MIN_VALUE
+            AdvancedPidItem.TIME_SINCE_CLEAR -> i1 = adv.timeSinceClearMin ?: Int.MIN_VALUE
+            AdvancedPidItem.WARMUPS_SINCE_CLEAR -> i1 = adv.warmupsSinceClear ?: Int.MIN_VALUE
+            AdvancedPidItem.DIST_MIL_ON -> i1 = adv.distMilOnKm ?: Int.MIN_VALUE
+            AdvancedPidItem.TIME_MIL_ON -> i1 = adv.timeMilOnMin ?: Int.MIN_VALUE
+            AdvancedPidItem.FUEL_TYPE -> s1 = adv.fuelTypeLabel
+            AdvancedPidItem.OBD_STANDARD -> s1 = adv.obdStandardLabel
+            AdvancedPidItem.SEC_AIR_STATUS -> s1 = adv.secAirStatusHex
+            AdvancedPidItem.O2_SENSORS -> s1 = adv.o2SensorsHex
+            AdvancedPidItem.MONITOR_CYCLE -> s1 = adv.monitorCycleLabel
+        }
+        if (cache.seen &&
+            sameCacheFloat(f1, cache.f1) &&
+            sameCacheFloat(f2, cache.f2) &&
+            i1 == cache.i1 &&
+            i2 == cache.i2 &&
+            s1 == cache.s1 &&
+            unit == cache.unit
+        ) {
+            return false
+        }
+        cache.seen = true
+        cache.f1 = f1
+        cache.f2 = f2
+        cache.i1 = i1
+        cache.i2 = i2
+        cache.s1 = s1
+        cache.unit = unit
+
+        var value = "--"
+        var sub = ""
+        when (item) {
+            AdvancedPidItem.TIMING_ADVANCE -> {
+                if (!f1.isNaN()) value = String.format(Locale.US, "%+.1f°", f1)
+                sub = "before TDC"
+            }
+            AdvancedPidItem.STFT -> {
+                if (!f1.isNaN()) value = String.format(Locale.US, "%+.1f%%", f1)
+                sub = "short-term trim"
+            }
+            AdvancedPidItem.LTFT -> {
+                if (!f1.isNaN()) value = String.format(Locale.US, "%+.1f%%", f1)
+                sub = "long-term trim"
+            }
+            AdvancedPidItem.BARO_KPA -> {
+                if (i1 != Int.MIN_VALUE) value = "$i1 kPa"
+                sub = "ambient pressure"
+            }
+            AdvancedPidItem.ALTITUDE_M -> {
+                if (i1 != Int.MIN_VALUE) value = "$i1 m"
+                sub = "from baro 0133"
+            }
+            AdvancedPidItem.ENGINE_RUN_TIME -> {
+                value = BikeCalculations.formatRunTime(if (i1 == Int.MIN_VALUE) null else i1)
+                sub = "since start"
+            }
+            AdvancedPidItem.FUEL_SYSTEM -> value = s1 ?: "--"
+            AdvancedPidItem.CMD_LAMBDA -> {
+                if (!f1.isNaN()) {
+                    value = String.format(Locale.US, "%.2f λ", f1)
+                    sub = String.format(Locale.US, "AFR %.1f:1", f1 * 14.7f)
+                }
+            }
+            AdvancedPidItem.WB_O2_LAMBDA -> {
+                if (!f1.isNaN()) value = String.format(Locale.US, "%.2f λ", f1)
+                if (!f2.isNaN()) sub = String.format(Locale.US, "%.2f V", f2)
+            }
+            AdvancedPidItem.ABS_LOAD -> if (!f1.isNaN()) value = String.format(Locale.US, "%.1f%%", f1)
+            AdvancedPidItem.REL_THROTTLE -> {
+                if (!f1.isNaN()) value = String.format(Locale.US, "%.1f%%", f1)
+                sub = "zero-adjusted"
+            }
+            AdvancedPidItem.INJ_TIMING -> if (!f1.isNaN()) value = String.format(Locale.US, "%.1f°", f1)
+            AdvancedPidItem.EVAP_PURGE -> if (!f1.isNaN()) value = String.format(Locale.US, "%.1f%%", f1)
+            AdvancedPidItem.NB_O2_S1 -> {
+                if (!f1.isNaN()) value = String.format(Locale.US, "%.3f V", f1)
+                if (!f2.isNaN()) sub = String.format(Locale.US, "trim %+.1f%%", f2)
+            }
+            AdvancedPidItem.CMD_THROTTLE -> if (!f1.isNaN()) value = String.format(Locale.US, "%.1f%%", f1)
+            AdvancedPidItem.OIL_TEMP -> {
+                if (i1 != Int.MIN_VALUE) value = BikeCalculations.formatTemp(i1, profile.tempUnit)
+            }
+            AdvancedPidItem.MAP_KPA -> {
+                if (i1 != Int.MIN_VALUE) value = "$i1 kPa"
+                sub = "manifold pressure"
+            }
+            AdvancedPidItem.MAF_GPS -> {
+                if (f1 > 0f) value = String.format(Locale.US, "%.2f g/s", f1)
+                sub = "airflow"
+            }
+            AdvancedPidItem.INST_FUEL -> {
+                val fmt = BikeCalculations.formatFuel(f1, profile.fuelUnit)
+                value = if (fmt == "--") "--" else "$fmt ${profile.fuelUnit.label}"
+                sub = "live economy"
+            }
+            AdvancedPidItem.FUEL_USED -> {
+                value = String.format(Locale.US, "%.3f L", f1)
+                sub = "trip cumulative"
+            }
+            AdvancedPidItem.DIST_SINCE_CLEAR -> {
+                if (i1 != Int.MIN_VALUE) value = String.format(Locale.US, "%,d km", i1)
+                sub = "since DTC clear"
+            }
+            AdvancedPidItem.TIME_SINCE_CLEAR -> {
+                if (i1 != Int.MIN_VALUE) {
+                    value = String.format(Locale.US, "%.1f hrs", i1 / 60f)
+                    sub = "$i1 min"
+                }
+            }
+            AdvancedPidItem.WARMUPS_SINCE_CLEAR -> {
+                if (i1 != Int.MIN_VALUE) value = i1.toString()
+                sub = "max 255"
+            }
+            AdvancedPidItem.DIST_MIL_ON -> {
+                if (i1 != Int.MIN_VALUE) value = "$i1 km"
+                sub = "check engine on"
+            }
+            AdvancedPidItem.TIME_MIL_ON -> {
+                if (i1 != Int.MIN_VALUE) value = "$i1 min"
+                sub = "check engine on"
+            }
+            AdvancedPidItem.FUEL_TYPE -> value = s1 ?: "--"
+            AdvancedPidItem.OBD_STANDARD -> value = s1 ?: "--"
+            AdvancedPidItem.SEC_AIR_STATUS -> value = s1 ?: "--"
+            AdvancedPidItem.O2_SENSORS -> value = s1 ?: "--"
+            AdvancedPidItem.MONITOR_CYCLE -> {
+                value = s1 ?: "--"
+                sub = "this drive cycle"
+            }
+        }
+        cache.value = value
+        cache.sub = sub
+        return true
+    }
+
     private fun rebuildAdvClusterGrid() {
         advClusterGridContainer.removeAllViews()
         advCardViews.clear()
@@ -1936,8 +2443,10 @@ class BikeDashboardActivity : SurfaceActivity() {
             val card = inflater.inflate(R.layout.item_bike_adv_pid_card, row, false)
             card.findViewById<TextView>(R.id.tv_adv_card_label).text = item.label
             card.findViewById<TextView>(R.id.tv_adv_card_pid).text = item.pidCode
+            val tvValue = card.findViewById<TextView>(R.id.tv_adv_card_value)
+            val tvSub = card.findViewById<TextView>(R.id.tv_adv_card_sub)
             if (item == AdvancedPidItem.FUEL_USED) {
-                card.findViewById<TextView>(R.id.tv_adv_card_value).textSize = 24f
+                tvValue.textSize = 24f
                 card.isClickable = true
                 card.isFocusable = true
                 card.setOnClickListener { showResetFuelUsedDialog() }
@@ -1945,7 +2454,7 @@ class BikeDashboardActivity : SurfaceActivity() {
             if (isLightMode) {
                 themeHelper.applyTree(card, true)
             }
-            advCardViews[item] = card
+            advCardViews[item] = AdvCardHolder(item, tvValue, tvSub)
             row?.addView(card)
         }
         val rem = selected.size % cols
@@ -1963,110 +2472,92 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun renderAdvancedCluster(t: BikeTelemetry, profile: VehicleProfile) {
-        val adv = t.advanced
-        tvAdvSumRpm.text = t.rpm.toString()
-        tvAdvSumSpeed.text = "${BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)} ${profile.speedUnit.label}"
-        val avgFmt = BikeCalculations.formatFuel(t.avgFuelKmL, profile.fuelUnit)
-        val instFmt = BikeCalculations.formatFuel(t.instantFuelKmL, profile.fuelUnit)
-        tvAdvSumAvgFuel.text = if (avgFmt == "--") "--" else "$avgFmt ${profile.fuelUnit.label}"
-        tvAdvSumInstFuel.text = if (instFmt == "--") "--" else "$instFmt ${profile.fuelUnit.label}"
-        tvAdvSumFuelUsed.text = String.format(Locale.US, "%.2f L", t.tripFuelUsedL)
-        tvAdvSumAlt.text = adv.altitudeM?.let { "$it m" } ?: "-- m"
+        if (t.rpm != lastAdvSumRpm) {
+            lastAdvSumRpm = t.rpm
+            tvAdvSumRpm.text = t.rpm.toString()
+        }
+        if (lastAdvSumSpeedKmh.isNaN() ||
+            !sameCacheFloat(t.speedKmh, lastAdvSumSpeedKmh) ||
+            profile.speedUnit != lastAdvSumSpeedUnit
+        ) {
+            lastAdvSumSpeedKmh = t.speedKmh
+            lastAdvSumSpeedUnit = profile.speedUnit
+            tvAdvSumSpeed.text = "${BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)} ${profile.speedUnit.label}"
+        }
+        if (lastAdvSumAvgFuelKmL.isNaN() ||
+            !sameCacheFloat(t.avgFuelKmL, lastAdvSumAvgFuelKmL) ||
+            profile.fuelUnit != lastAdvSumAvgFuelUnit
+        ) {
+            lastAdvSumAvgFuelKmL = t.avgFuelKmL
+            lastAdvSumAvgFuelUnit = profile.fuelUnit
+            val avgFmt = BikeCalculations.formatFuel(t.avgFuelKmL, profile.fuelUnit)
+            tvAdvSumAvgFuel.text = if (avgFmt == "--") "--" else "$avgFmt ${profile.fuelUnit.label}"
+        }
+        if (lastAdvSumInstFuelKmL.isNaN() ||
+            !sameCacheFloat(t.instantFuelKmL, lastAdvSumInstFuelKmL) ||
+            profile.fuelUnit != lastAdvSumInstFuelUnit
+        ) {
+            lastAdvSumInstFuelKmL = t.instantFuelKmL
+            lastAdvSumInstFuelUnit = profile.fuelUnit
+            val instFmt = BikeCalculations.formatFuel(t.instantFuelKmL, profile.fuelUnit)
+            tvAdvSumInstFuel.text = if (instFmt == "--") "--" else "$instFmt ${profile.fuelUnit.label}"
+        }
+        if (lastAdvSumFuelUsedL.isNaN() || !sameCacheFloat(t.tripFuelUsedL, lastAdvSumFuelUsedL)) {
+            lastAdvSumFuelUsedL = t.tripFuelUsedL
+            tvAdvSumFuelUsed.text = String.format(Locale.US, "%.2f L", t.tripFuelUsedL)
+        }
+        val altitudeM = t.advanced.altitudeM
+        if (altitudeM != lastAdvSumAltM) {
+            lastAdvSumAltM = altitudeM
+            tvAdvSumAlt.text = altitudeM?.let { "$it m" } ?: "-- m"
+        }
 
         val v = t.healthVerdict
-        val vColor = when (v.severity) {
-            HealthSeverity.OK -> themeHelper.green(isLightMode)
-            HealthSeverity.INFO -> themeHelper.textSecondary(isLightMode)
-            HealthSeverity.WARN -> themeHelper.amber(isLightMode)
-            HealthSeverity.CRIT -> themeHelper.red(isLightMode)
-        }
-        tvAdvHealthTitle.text = v.title
-        tvAdvHealthTitle.setTextColor(vColor)
-        tvAdvHealthDetail.text = v.detail
-        tvAdvElevSlope.text = String.format(Locale.US, "CLIMB %dm · %+.1f%%", t.elevGainM, t.slopePct)
-
-        for ((item, card) in advCardViews) {
-            val tvVal = card.findViewById<TextView>(R.id.tv_adv_card_value)
-            val tvSub = card.findViewById<TextView>(R.id.tv_adv_card_sub)
-            val (valueStr, subStr) = formatAdvPid(item, t, profile)
-            tvVal.text = valueStr
-            if (subStr.isNotEmpty()) {
-                tvSub.text = subStr
-                tvSub.visibility = View.VISIBLE
-            } else {
-                tvSub.visibility = View.GONE
+        if (v.severity != lastAdvHealthSeverity || v.title != lastAdvHealthTitle || v.detail != lastAdvHealthDetail) {
+            lastAdvHealthSeverity = v.severity
+            lastAdvHealthTitle = v.title
+            lastAdvHealthDetail = v.detail
+            val vColor = when (v.severity) {
+                HealthSeverity.OK -> themeHelper.green(isLightMode)
+                HealthSeverity.INFO -> themeHelper.textSecondary(isLightMode)
+                HealthSeverity.WARN -> themeHelper.amber(isLightMode)
+                HealthSeverity.CRIT -> themeHelper.red(isLightMode)
             }
+            tvAdvHealthTitle.text = v.title
+            tvAdvHealthTitle.setTextColor(vColor)
+            tvAdvHealthDetail.text = v.detail
         }
-    }
+        if (lastAdvSlopePct.isNaN() ||
+            t.elevGainM != lastAdvElevGainM ||
+            !sameCacheFloat(t.slopePct, lastAdvSlopePct)
+        ) {
+            lastAdvElevGainM = t.elevGainM
+            lastAdvSlopePct = t.slopePct
+            tvAdvElevSlope.text = String.format(Locale.US, "CLIMB %dm · %+.1f%%", t.elevGainM, t.slopePct)
+        }
 
-    private fun formatAdvPid(item: AdvancedPidItem, t: BikeTelemetry, profile: VehicleProfile): Pair<String, String> {
-        val adv = t.advanced
-        val instFmt = BikeCalculations.formatFuel(t.instantFuelKmL, profile.fuelUnit)
-        return when (item) {
-            AdvancedPidItem.TIMING_ADVANCE ->
-                (adv.timingAdvanceDeg?.let { String.format(Locale.US, "%+.1f°", it) } ?: "--") to "before TDC"
-            AdvancedPidItem.STFT ->
-                (adv.stftPct?.let { String.format(Locale.US, "%+.1f%%", it) } ?: "--") to "short-term trim"
-            AdvancedPidItem.LTFT ->
-                (adv.ltftPct?.let { String.format(Locale.US, "%+.1f%%", it) } ?: "--") to "long-term trim"
-            AdvancedPidItem.BARO_KPA ->
-                (adv.baroKpa?.let { "$it kPa" } ?: "--") to "ambient pressure"
-            AdvancedPidItem.ALTITUDE_M ->
-                (adv.altitudeM?.let { "$it m" } ?: "--") to "from baro 0133"
-            AdvancedPidItem.ENGINE_RUN_TIME ->
-                BikeCalculations.formatRunTime(adv.runTimeSec) to "since start"
-            AdvancedPidItem.FUEL_SYSTEM ->
-                (adv.fuelSystemStatus ?: "--") to ""
-            AdvancedPidItem.CMD_LAMBDA ->
-                (adv.commandedLambda?.let { String.format(Locale.US, "%.2f λ", it) } ?: "--") to
-                    (adv.commandedLambda?.let { String.format(Locale.US, "AFR %.1f:1", it * 14.7f) } ?: "")
-            AdvancedPidItem.WB_O2_LAMBDA ->
-                (adv.widebandO2Lambda?.let { String.format(Locale.US, "%.2f λ", it) } ?: "--") to
-                    (adv.widebandO2VoltageV?.let { String.format(Locale.US, "%.2f V", it) } ?: "")
-            AdvancedPidItem.ABS_LOAD ->
-                (adv.absLoadPct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--") to ""
-            AdvancedPidItem.REL_THROTTLE ->
-                (adv.relThrottlePct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--") to "zero-adjusted"
-            AdvancedPidItem.INJ_TIMING ->
-                (adv.injectionTimingDeg?.let { String.format(Locale.US, "%.1f°", it) } ?: "--") to ""
-            AdvancedPidItem.EVAP_PURGE ->
-                (adv.evapPurgePct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--") to ""
-            AdvancedPidItem.NB_O2_S1 ->
-                (adv.narrowbandO2VoltageV?.let { String.format(Locale.US, "%.3f V", it) } ?: "--") to
-                    (adv.narrowbandO2TrimPct?.let { String.format(Locale.US, "trim %+.1f%%", it) } ?: "")
-            AdvancedPidItem.CMD_THROTTLE ->
-                (adv.cmdThrottlePct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--") to ""
-            AdvancedPidItem.OIL_TEMP ->
-                (adv.oilTempC?.let { BikeCalculations.formatTemp(it, profile.tempUnit) } ?: "--") to ""
-            AdvancedPidItem.MAP_KPA ->
-                (adv.mapKpa?.let { "$it kPa" } ?: "--") to "manifold pressure"
-            AdvancedPidItem.MAF_GPS ->
-                (if (t.mafGps > 0f) String.format(Locale.US, "%.2f g/s", t.mafGps) else "--") to "airflow"
-            AdvancedPidItem.INST_FUEL ->
-                (if (instFmt == "--") "--" else "$instFmt ${profile.fuelUnit.label}") to "live economy"
-            AdvancedPidItem.FUEL_USED ->
-                String.format(Locale.US, "%.3f L", t.tripFuelUsedL) to "trip cumulative"
-            AdvancedPidItem.DIST_SINCE_CLEAR ->
-                (adv.distSinceClearKm?.let { String.format(Locale.US, "%,d km", it) } ?: "--") to "since DTC clear"
-            AdvancedPidItem.TIME_SINCE_CLEAR ->
-                (adv.timeSinceClearMin?.let { String.format(Locale.US, "%.1f hrs", it / 60f) } ?: "--") to
-                    (adv.timeSinceClearMin?.let { "$it min" } ?: "")
-            AdvancedPidItem.WARMUPS_SINCE_CLEAR ->
-                (adv.warmupsSinceClear?.toString() ?: "--") to "max 255"
-            AdvancedPidItem.DIST_MIL_ON ->
-                (adv.distMilOnKm?.let { "$it km" } ?: "--") to "check engine on"
-            AdvancedPidItem.TIME_MIL_ON ->
-                (adv.timeMilOnMin?.let { "$it min" } ?: "--") to "check engine on"
-            AdvancedPidItem.FUEL_TYPE ->
-                (adv.fuelTypeLabel ?: "--") to ""
-            AdvancedPidItem.OBD_STANDARD ->
-                (adv.obdStandardLabel ?: "--") to ""
-            AdvancedPidItem.SEC_AIR_STATUS ->
-                (adv.secAirStatusHex ?: "--") to ""
-            AdvancedPidItem.O2_SENSORS ->
-                (adv.o2SensorsHex ?: "--") to ""
-            AdvancedPidItem.MONITOR_CYCLE ->
-                (adv.monitorCycleLabel ?: "--") to "this drive cycle"
+        for (holder in advCardViews.values) {
+            if (!updateAdvPidCache(holder.item, t, profile, holder.cache)) continue
+            val valueStr = holder.cache.value
+            val subStr = holder.cache.sub
+            if (holder.appliedValue != valueStr) {
+                holder.appliedValue = valueStr
+                holder.valueView.text = valueStr
+            }
+            if (subStr.isNotEmpty()) {
+                if (holder.appliedSub != subStr) {
+                    holder.appliedSub = subStr
+                    holder.subView.text = subStr
+                }
+                if (holder.subView.visibility != View.VISIBLE) {
+                    holder.subView.visibility = View.VISIBLE
+                }
+            } else {
+                holder.appliedSub = ""
+                if (holder.subView.visibility != View.GONE) {
+                    holder.subView.visibility = View.GONE
+                }
+            }
         }
     }
 
@@ -2158,31 +2649,12 @@ class BikeDashboardActivity : SurfaceActivity() {
                     }
                 }
                 telemetryRepo.refreshSecondaryPidFilter()
+                refreshSlotBindings()
                 renderTelemetry(latestTelemetry, currentProfile)
                 dialog.dismiss()
             }
             .setNegativeButton(R.string.bike_cancel, null)
             .show()
-    }
-
-    private fun resolveSlotDisplay(slotKey: String, t: BikeTelemetry, profile: VehicleProfile): Triple<String, String, String> {
-        return when (slotKey) {
-            "NONE" -> Triple("NONE", "", "+")
-            "GEAR" -> {
-                val g = if (profile.hasPrnd && t.gearNumber > 0) t.gearNumber.toString() else t.gearLabel
-                Triple("GEAR", getString(R.string.bike_gear_short), g)
-            }
-            else -> {
-                val item = AdvancedPidItem.entries.firstOrNull { it.name == slotKey }
-                if (item != null) {
-                    val (valStr, _) = formatAdvPid(item, t, profile)
-                    Triple("PID", shortAdvPidLabel(item), valStr)
-                } else {
-                    val g = if (profile.hasPrnd && t.gearNumber > 0) t.gearNumber.toString() else t.gearLabel
-                    Triple("GEAR", getString(R.string.bike_gear_short), g)
-                }
-            }
-        }
     }
 
     private fun updateSpeedCalPreview() {
@@ -2529,44 +3001,83 @@ class BikeDashboardActivity : SurfaceActivity() {
         aaHostContainer.layoutParams = lp
     }
 
-    private fun updateRpmChart(data: FloatArray) {
-        val cur = latestTelemetry.rpm
-        var minV = data.firstOrNull() ?: 0f
+    private fun minMaxInto(data: FloatArray, out: FloatArray) {
+        if (data.isEmpty()) {
+            out[0] = 0f
+            out[1] = 0f
+            return
+        }
+        var minV = data[0]
         var maxV = minV
-        for (v in data) {
+        for (i in 1 until data.size) {
+            val v = data[i]
             if (v < minV) minV = v
             if (v > maxV) maxV = v
         }
-        chartRpm.setData(data, cur.toString(), "MIN ${minV.toInt()} • MAX ${maxV.toInt()}")
+        out[0] = minV
+        out[1] = maxV
+    }
+
+    private fun updateRpmChart(data: FloatArray) {
+        val cur = latestTelemetry.rpm
+        minMaxInto(data, chartMinMax)
+        chartRpm.setData(
+            data,
+            cur.toString(),
+            "MIN ${chartMinMax[0].toInt()} • MAX ${chartMinMax[1].toInt()}"
+        )
     }
 
     private fun updateSpeedChart(data: FloatArray) {
         val unit = currentProfile.speedUnit
-        val converted = if (unit == SpeedUnit.MPH) {
-            FloatArray(data.size) { BikeCalculations.convertSpeed(data[it], unit) }
-        } else data
+        val converted: FloatArray
+        if (unit == SpeedUnit.MPH) {
+            if (speedChartBuf.size != data.size) speedChartBuf = FloatArray(data.size)
+            val buf = speedChartBuf
+            for (i in data.indices) buf[i] = BikeCalculations.convertSpeed(data[i], unit)
+            converted = buf
+        } else {
+            converted = data
+        }
         val curLabel = BikeCalculations.formatSpeed(latestTelemetry.speedKmh, unit)
-        val minV = converted.minOrNull()?.toInt() ?: 0
-        val maxV = converted.maxOrNull()?.toInt() ?: 0
-        chartSpeed.setData(converted, "$curLabel ${unit.label}", "MIN $minV • MAX $maxV")
+        minMaxInto(converted, chartMinMax)
+        chartSpeed.setData(
+            converted,
+            "$curLabel ${unit.label}",
+            "MIN ${chartMinMax[0].toInt()} • MAX ${chartMinMax[1].toInt()}"
+        )
     }
 
     private fun updateTempChart(data: FloatArray) {
         val unit = currentProfile.tempUnit
-        val converted = if (unit == TempUnit.F) {
-            FloatArray(data.size) { BikeCalculations.convertTemp(data[it].toInt(), unit).toFloat() }
-        } else data
+        val converted: FloatArray
+        if (unit == TempUnit.F) {
+            if (tempChartBuf.size != data.size) tempChartBuf = FloatArray(data.size)
+            val buf = tempChartBuf
+            for (i in data.indices) {
+                buf[i] = BikeCalculations.convertTemp(data[i].toInt(), unit).toFloat()
+            }
+            converted = buf
+        } else {
+            converted = data
+        }
         val curLabel = BikeCalculations.formatTemp(latestTelemetry.coolantTempC, unit)
-        val minV = converted.minOrNull()?.toInt() ?: 0
-        val maxV = converted.maxOrNull()?.toInt() ?: 0
-        chartTemp.setData(converted, curLabel, "MIN $minV • MAX $maxV")
+        minMaxInto(converted, chartMinMax)
+        chartTemp.setData(
+            converted,
+            curLabel,
+            "MIN ${chartMinMax[0].toInt()} • MAX ${chartMinMax[1].toInt()}"
+        )
     }
 
     private fun updateThrottleChart(data: FloatArray) {
         val curPct = latestTelemetry.throttlePct.toInt()
-        val minV = data.minOrNull()?.toInt() ?: 0
-        val maxV = data.maxOrNull()?.toInt() ?: 0
-        chartThrottle.setData(data, "$curPct%", "MIN $minV% • MAX $maxV%")
+        minMaxInto(data, chartMinMax)
+        chartThrottle.setData(
+            data,
+            "$curPct%",
+            "MIN ${chartMinMax[0].toInt()}% • MAX ${chartMinMax[1].toInt()}%"
+        )
     }
 
     private fun observeStateFlows() {
@@ -2853,9 +3364,6 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
 
         val distSuffix = if (profile.speedUnit == SpeedUnit.MPH) "mi" else "km"
-        val fuelFormatted = if (activeTab == Tab.DASHBOARD || activeTab == Tab.CLUSTER) {
-            BikeCalculations.formatFuel(t.avgFuelKmL, profile.fuelUnit)
-        } else ""
 
         // Sync switches without triggering listeners
         suppressSwitchCallbacks = true
@@ -2875,7 +3383,10 @@ class BikeDashboardActivity : SurfaceActivity() {
                 dashEcoIndicator.updateEco(t.ecoPct, t.ecoState, t.ecoHint)
             }
 
-            val (dashMode, dashLabel, dashVal) = resolveSlotDisplay(settings.bikeDashGearSlot, t, profile)
+            val dashBinding = dashSlotBinding
+            val dashMode = dashBinding.mode
+            val dashLabel = dashBinding.label
+            val dashVal = resolveSlotValue(dashBinding, t, profile)
             if (dashMode != lastDashSlotMode) {
                 lastDashSlotMode = dashMode
                 val d = resources.displayMetrics.density
@@ -2916,87 +3427,138 @@ class BikeDashboardActivity : SurfaceActivity() {
                 tvGearValue.text = dashVal
             }
 
-            val scoreStr = String.format(Locale.US, "%.1f", t.rideScore)
-            if (scoreStr != lastScoreStr) {
-                lastScoreStr = scoreStr
-                tvDashScore.text = scoreStr
-            }
-            val scoreColor = when {
-                t.rideScore >= 7.5f -> themeHelper.green(isLightMode)
-                t.rideScore >= 5.0f -> themeHelper.amber(isLightMode)
-                else -> themeHelper.red(isLightMode)
-            }
-            if (scoreColor != lastScoreColor) {
-                lastScoreColor = scoreColor
-                tvDashScore.setTextColor(scoreColor)
-            }
-
-            val speedStr = BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)
-            if (speedStr != lastSpeedStr) {
-                lastSpeedStr = speedStr
-                tvSpeedValue.text = speedStr
+            if (lastDashScoreRaw.isNaN() || !sameCacheFloat(t.rideScore, lastDashScoreRaw)) {
+                lastDashScoreRaw = t.rideScore
+                val scoreStr = String.format(Locale.US, "%.1f", t.rideScore)
+                if (scoreStr != lastScoreStr) {
+                    lastScoreStr = scoreStr
+                    tvDashScore.text = scoreStr
+                }
+                val scoreColor = when {
+                    t.rideScore >= 7.5f -> themeHelper.green(isLightMode)
+                    t.rideScore >= 5.0f -> themeHelper.amber(isLightMode)
+                    else -> themeHelper.red(isLightMode)
+                }
+                if (scoreColor != lastScoreColor) {
+                    lastScoreColor = scoreColor
+                    tvDashScore.setTextColor(scoreColor)
+                }
             }
 
-            val thrPctStr = "${t.throttlePct.toInt()}%"
-            if (thrPctStr != lastThrStr) {
-                lastThrStr = thrPctStr
-                tvDashThr.text = thrPctStr
-                tvSpeedSubline.text = "THR $thrPctStr"
+            if (lastDashSpeedRaw.isNaN() ||
+                !sameCacheFloat(t.speedKmh, lastDashSpeedRaw) ||
+                profile.speedUnit != lastDashSpeedUnit
+            ) {
+                lastDashSpeedRaw = t.speedKmh
+                lastDashSpeedUnit = profile.speedUnit
+                val speedStr = BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)
+                if (speedStr != lastSpeedStr) {
+                    lastSpeedStr = speedStr
+                    tvSpeedValue.text = speedStr
+                }
+            }
+
+            val thrInt = t.throttlePct.toInt()
+            if (thrInt != lastDashThrInt) {
+                lastDashThrInt = thrInt
+                val thrPctStr = "$thrInt%"
+                if (thrPctStr != lastThrStr) {
+                    lastThrStr = thrPctStr
+                    tvDashThr.text = thrPctStr
+                    tvSpeedSubline.text = "THR $thrPctStr"
+                }
             }
 
             val odoConverted = BikeCalculations.convertSpeed(t.odometerKm, profile.speedUnit).toInt()
-            val odoStr = String.format(Locale.US, "%,d", odoConverted)
-            if (odoStr != lastOdoStr) {
-                lastOdoStr = odoStr
-                tvDashOdo.text = odoStr
+            if (odoConverted != lastDashOdoInt) {
+                lastDashOdoInt = odoConverted
+                val odoStr = String.format(Locale.US, "%,d", odoConverted)
+                if (odoStr != lastOdoStr) {
+                    lastOdoStr = odoStr
+                    tvDashOdo.text = odoStr
+                }
             }
 
-            val tripAStr = "${BikeCalculations.formatDistance(t.tripDistanceKm, profile.speedUnit)} $distSuffix"
-            if (tripAStr != lastTripAStr) {
-                lastTripAStr = tripAStr
-                tvDashTripA.text = tripAStr
+            if (lastDashTripKm.isNaN() ||
+                !sameCacheFloat(t.tripDistanceKm, lastDashTripKm) ||
+                profile.speedUnit != lastDashTripUnit
+            ) {
+                lastDashTripKm = t.tripDistanceKm
+                lastDashTripUnit = profile.speedUnit
+                val tripAStr = "${BikeCalculations.formatDistance(t.tripDistanceKm, profile.speedUnit)} $distSuffix"
+                if (tripAStr != lastTripAStr) {
+                    lastTripAStr = tripAStr
+                    tvDashTripA.text = tripAStr
+                }
             }
 
-            val battStr = String.format(Locale.US, "%.1fV", t.batteryVoltageV)
-            if (battStr != lastBattStr) {
-                lastBattStr = battStr
-                tvDashBatt.text = battStr
-            }
-            val battColor = if (t.batteryVoltageV <= 11.8f) {
-                themeHelper.red(isLightMode)
-            } else {
-                themeHelper.textPrimary(isLightMode)
-            }
-            if (battColor != lastBattColor) {
-                lastBattColor = battColor
-                tvDashBatt.setTextColor(battColor)
-            }
-
-            val tempStr = BikeCalculations.formatTemp(t.coolantTempC, profile.tempUnit)
-            if (tempStr != lastTempStr) {
-                lastTempStr = tempStr
-                tvTempValue.text = tempStr
-            }
-            val tempColor = when {
-                t.coolantTempC >= profile.coolantWarnC -> themeHelper.red(isLightMode)
-                t.coolantTempC >= profile.coolantWarnC - 10 -> themeHelper.amber(isLightMode)
-                else -> themeHelper.textPrimary(isLightMode)
-            }
-            if (tempColor != lastTempColor) {
-                lastTempColor = tempColor
-                tvTempValue.setTextColor(tempColor)
+            if (lastDashBattVolt.isNaN() || !sameCacheFloat(t.batteryVoltageV, lastDashBattVolt)) {
+                lastDashBattVolt = t.batteryVoltageV
+                val battStr = String.format(Locale.US, "%.1fV", t.batteryVoltageV)
+                if (battStr != lastBattStr) {
+                    lastBattStr = battStr
+                    tvDashBatt.text = battStr
+                }
+                val battColor = if (t.batteryVoltageV <= 11.8f) {
+                    themeHelper.red(isLightMode)
+                } else {
+                    themeHelper.textPrimary(isLightMode)
+                }
+                if (battColor != lastBattColor) {
+                    lastBattColor = battColor
+                    tvDashBatt.setTextColor(battColor)
+                }
             }
 
-            val fuelStr = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
-            if (fuelStr != lastFuelStr) {
-                lastFuelStr = fuelStr
-                tvFuelValue.text = fuelStr
+            if (lastDashTempC == Int.MIN_VALUE ||
+                t.coolantTempC != lastDashTempC ||
+                profile.tempUnit != lastDashTempUnit ||
+                profile.coolantWarnC != lastDashTempWarnC
+            ) {
+                lastDashTempC = t.coolantTempC
+                lastDashTempUnit = profile.tempUnit
+                lastDashTempWarnC = profile.coolantWarnC
+                val tempStr = BikeCalculations.formatTemp(t.coolantTempC, profile.tempUnit)
+                if (tempStr != lastTempStr) {
+                    lastTempStr = tempStr
+                    tvTempValue.text = tempStr
+                }
+                val tempColor = when {
+                    t.coolantTempC >= profile.coolantWarnC -> themeHelper.red(isLightMode)
+                    t.coolantTempC >= profile.coolantWarnC - 10 -> themeHelper.amber(isLightMode)
+                    else -> themeHelper.textPrimary(isLightMode)
+                }
+                if (tempColor != lastTempColor) {
+                    lastTempColor = tempColor
+                    tvTempValue.setTextColor(tempColor)
+                }
             }
 
-            val rangeStr = BikeCalculations.formatRange(t.estimatedRangeKm, profile.speedUnit)
-            if (rangeStr != lastRangeStr) {
-                lastRangeStr = rangeStr
-                tvRangeValue.text = rangeStr
+            if (lastDashFuelKmL.isNaN() ||
+                !sameCacheFloat(t.avgFuelKmL, lastDashFuelKmL) ||
+                profile.fuelUnit != lastDashFuelUnit
+            ) {
+                lastDashFuelKmL = t.avgFuelKmL
+                lastDashFuelUnit = profile.fuelUnit
+                val fuelFormatted = BikeCalculations.formatFuel(t.avgFuelKmL, profile.fuelUnit)
+                val fuelStr = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
+                if (fuelStr != lastFuelStr) {
+                    lastFuelStr = fuelStr
+                    tvFuelValue.text = fuelStr
+                }
+            }
+
+            if (lastDashRangeKm == Int.MIN_VALUE ||
+                t.estimatedRangeKm != lastDashRangeKm ||
+                profile.speedUnit != lastDashRangeUnit
+            ) {
+                lastDashRangeKm = t.estimatedRangeKm
+                lastDashRangeUnit = profile.speedUnit
+                val rangeStr = BikeCalculations.formatRange(t.estimatedRangeKm, profile.speedUnit)
+                if (rangeStr != lastRangeStr) {
+                    lastRangeStr = rangeStr
+                    tvRangeValue.text = rangeStr
+                }
             }
         }
 
@@ -3008,13 +3570,23 @@ class BikeDashboardActivity : SurfaceActivity() {
                 clusterEcoIndicator.updateEco(t.ecoPct, t.ecoState, t.ecoHint)
             }
 
-            val cSpeedStr = BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)
-            if (cSpeedStr != lastClusterSpeedStr) {
-                lastClusterSpeedStr = cSpeedStr
-                tvClusterSpeed.text = cSpeedStr
+            if (lastClusterSpeedRaw.isNaN() ||
+                !sameCacheFloat(t.speedKmh, lastClusterSpeedRaw) ||
+                profile.speedUnit != lastClusterSpeedUnit
+            ) {
+                lastClusterSpeedRaw = t.speedKmh
+                lastClusterSpeedUnit = profile.speedUnit
+                val cSpeedStr = BikeCalculations.formatSpeed(t.speedKmh, profile.speedUnit)
+                if (cSpeedStr != lastClusterSpeedStr) {
+                    lastClusterSpeedStr = cSpeedStr
+                    tvClusterSpeed.text = cSpeedStr
+                }
             }
 
-            val (cMode, cLabel, cVal) = resolveSlotDisplay(settings.bikeClusterGearSlot, t, profile)
+            val clusterGearBinding = clusterGearSlotBinding
+            val cMode = clusterGearBinding.mode
+            val cLabel = clusterGearBinding.label
+            val cVal = resolveSlotValue(clusterGearBinding, t, profile)
             if (cMode != lastClusterSlotMode) {
                 lastClusterSlotMode = cMode
                 val d = resources.displayMetrics.density
@@ -3050,7 +3622,10 @@ class BikeDashboardActivity : SurfaceActivity() {
                 tvClusterGear.text = cVal
             }
 
-            val (t1Mode, t1Label, t1Val) = resolveSlotDisplay(settings.bikeClusterTile1Slot, t, profile)
+            val tile1Binding = clusterTile1SlotBinding
+            val t1Mode = tile1Binding.mode
+            val t1Label = tile1Binding.label
+            val t1Val = resolveSlotValue(tile1Binding, t, profile)
             if (t1Mode != lastClusterTile1Mode) {
                 lastClusterTile1Mode = t1Mode
                 val empty = t1Mode == "NONE"
@@ -3058,7 +3633,7 @@ class BikeDashboardActivity : SurfaceActivity() {
                 tvClusterTile1Label.setTextColor(labelColor)
                 tvClusterTile1Value.setTextColor(if (empty) labelColor else themeHelper.textPrimary(isLightMode))
             }
-            val t1LabelText = if (t1Label.isEmpty()) getString(R.string.bike_cluster_tile_add) else t1Label
+            val t1LabelText = if (t1Label.isEmpty()) clusterTileAddLabel else t1Label
             if (t1LabelText != lastClusterTile1LabelStr) {
                 lastClusterTile1LabelStr = t1LabelText
                 tvClusterTile1Label.text = t1LabelText
@@ -3068,7 +3643,10 @@ class BikeDashboardActivity : SurfaceActivity() {
                 tvClusterTile1Value.text = t1Val
             }
 
-            val (t2Mode, t2Label, t2Val) = resolveSlotDisplay(settings.bikeClusterTile2Slot, t, profile)
+            val tile2Binding = clusterTile2SlotBinding
+            val t2Mode = tile2Binding.mode
+            val t2Label = tile2Binding.label
+            val t2Val = resolveSlotValue(tile2Binding, t, profile)
             if (t2Mode != lastClusterTile2Mode) {
                 lastClusterTile2Mode = t2Mode
                 val empty = t2Mode == "NONE"
@@ -3076,7 +3654,7 @@ class BikeDashboardActivity : SurfaceActivity() {
                 tvClusterTile2Label.setTextColor(labelColor)
                 tvClusterTile2Value.setTextColor(if (empty) labelColor else themeHelper.textPrimary(isLightMode))
             }
-            val t2LabelText = if (t2Label.isEmpty()) getString(R.string.bike_cluster_tile_add) else t2Label
+            val t2LabelText = if (t2Label.isEmpty()) clusterTileAddLabel else t2Label
             if (t2LabelText != lastClusterTile2LabelStr) {
                 lastClusterTile2LabelStr = t2LabelText
                 tvClusterTile2Label.text = t2LabelText
@@ -3086,72 +3664,117 @@ class BikeDashboardActivity : SurfaceActivity() {
                 tvClusterTile2Value.text = t2Val
             }
 
-            val thrPctStr = "${t.throttlePct.toInt()}%"
-            if (thrPctStr != lastClusterThrStr) {
-                lastClusterThrStr = thrPctStr
-                tvClusterThrottle.text = thrPctStr
+            val clusterThrInt = t.throttlePct.toInt()
+            if (lastClusterThrInt == Int.MIN_VALUE || clusterThrInt != lastClusterThrInt) {
+                lastClusterThrInt = clusterThrInt
+                val thrPctStr = "$clusterThrInt%"
+                if (thrPctStr != lastClusterThrStr) {
+                    lastClusterThrStr = thrPctStr
+                    tvClusterThrottle.text = thrPctStr
+                }
             }
 
             val odoDisplay = BikeCalculations.convertSpeed(t.odometerKm.coerceAtLeast(0f), profile.speedUnit).toInt()
-            val cOdoStr = "$odoDisplay $distSuffix"
-            if (cOdoStr != lastClusterOdoStr) {
-                lastClusterOdoStr = cOdoStr
-                tvClusterOdometer.text = cOdoStr
+            if (lastClusterOdoInt == Int.MIN_VALUE ||
+                odoDisplay != lastClusterOdoInt ||
+                profile.speedUnit != lastClusterOdoUnit
+            ) {
+                lastClusterOdoInt = odoDisplay
+                lastClusterOdoUnit = profile.speedUnit
+                val cOdoStr = "$odoDisplay $distSuffix"
+                if (cOdoStr != lastClusterOdoStr) {
+                    lastClusterOdoStr = cOdoStr
+                    tvClusterOdometer.text = cOdoStr
+                }
             }
 
-            val cTrip1Str = "${BikeCalculations.formatDistance(t.tripDistanceKm, profile.speedUnit)} $distSuffix"
-            if (cTrip1Str != lastClusterTrip1Str) {
-                lastClusterTrip1Str = cTrip1Str
-                tvClusterTrip1.text = cTrip1Str
+            if (lastClusterTripKm.isNaN() ||
+                !sameCacheFloat(t.tripDistanceKm, lastClusterTripKm) ||
+                profile.speedUnit != lastClusterTripUnit
+            ) {
+                lastClusterTripKm = t.tripDistanceKm
+                lastClusterTripUnit = profile.speedUnit
+                val cTrip1Str = "${BikeCalculations.formatDistance(t.tripDistanceKm, profile.speedUnit)} $distSuffix"
+                if (cTrip1Str != lastClusterTrip1Str) {
+                    lastClusterTrip1Str = cTrip1Str
+                    tvClusterTrip1.text = cTrip1Str
+                }
             }
 
-            val cBattStr = String.format(Locale.US, "%.1f V", t.batteryVoltageV)
-            if (cBattStr != lastClusterBattStr) {
-                lastClusterBattStr = cBattStr
-                tvClusterBattery.text = cBattStr
-            }
-            val batteryColor = when {
-                t.batteryVoltageV <= 0.1f || t.batteryVoltageV <= 11.8f ->
-                    themeHelper.red(isLightMode)
-                t.batteryVoltageV >= 13.0f ->
-                    themeHelper.green(isLightMode)
-                else ->
-                    themeHelper.textSecondary(isLightMode)
-            }
-            if (batteryColor != lastClusterBattColor) {
-                lastClusterBattColor = batteryColor
-                tvClusterBattery.setTextColor(batteryColor)
-            }
-
-            val cTempStr = BikeCalculations.formatTemp(t.coolantTempC, profile.tempUnit)
-            if (cTempStr != lastClusterTempStr) {
-                lastClusterTempStr = cTempStr
-                tvClusterTemp.text = cTempStr
-            }
-            val clusterTempColor = when {
-                t.coolantTempC >= profile.coolantWarnC ->
-                    themeHelper.red(isLightMode)
-                t.coolantTempC >= profile.coolantWarnC - 10 ->
-                    themeHelper.amber(isLightMode)
-                else ->
-                    themeHelper.green(isLightMode)
-            }
-            if (clusterTempColor != lastClusterTempColor) {
-                lastClusterTempColor = clusterTempColor
-                tvClusterTemp.setTextColor(clusterTempColor)
+            if (lastClusterBattVolt.isNaN() || !sameCacheFloat(t.batteryVoltageV, lastClusterBattVolt)) {
+                lastClusterBattVolt = t.batteryVoltageV
+                val cBattStr = String.format(Locale.US, "%.1f V", t.batteryVoltageV)
+                if (cBattStr != lastClusterBattStr) {
+                    lastClusterBattStr = cBattStr
+                    tvClusterBattery.text = cBattStr
+                }
+                val batteryColor = when {
+                    t.batteryVoltageV <= 0.1f || t.batteryVoltageV <= 11.8f ->
+                        themeHelper.red(isLightMode)
+                    t.batteryVoltageV >= 13.0f ->
+                        themeHelper.green(isLightMode)
+                    else ->
+                        themeHelper.textSecondary(isLightMode)
+                }
+                if (batteryColor != lastClusterBattColor) {
+                    lastClusterBattColor = batteryColor
+                    tvClusterBattery.setTextColor(batteryColor)
+                }
             }
 
-            val cAvgFuelStr = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
-            if (cAvgFuelStr != lastClusterAvgFuelStr) {
-                lastClusterAvgFuelStr = cAvgFuelStr
-                tvClusterAvgFuel.text = cAvgFuelStr
+            if (lastClusterTempC == Int.MIN_VALUE ||
+                t.coolantTempC != lastClusterTempC ||
+                profile.tempUnit != lastClusterTempUnit ||
+                profile.coolantWarnC != lastClusterTempWarnC
+            ) {
+                lastClusterTempC = t.coolantTempC
+                lastClusterTempUnit = profile.tempUnit
+                lastClusterTempWarnC = profile.coolantWarnC
+                val cTempStr = BikeCalculations.formatTemp(t.coolantTempC, profile.tempUnit)
+                if (cTempStr != lastClusterTempStr) {
+                    lastClusterTempStr = cTempStr
+                    tvClusterTemp.text = cTempStr
+                }
+                val clusterTempColor = when {
+                    t.coolantTempC >= profile.coolantWarnC ->
+                        themeHelper.red(isLightMode)
+                    t.coolantTempC >= profile.coolantWarnC - 10 ->
+                        themeHelper.amber(isLightMode)
+                    else ->
+                        themeHelper.green(isLightMode)
+                }
+                if (clusterTempColor != lastClusterTempColor) {
+                    lastClusterTempColor = clusterTempColor
+                    tvClusterTemp.setTextColor(clusterTempColor)
+                }
             }
 
-            val instFuelFormatted = BikeCalculations.formatFuel(t.instantFuelKmL, profile.fuelUnit)
-            val cInstFuelStr = if (instFuelFormatted == "--") "--" else "$instFuelFormatted ${profile.fuelUnit.label}"
-            if (cInstFuelStr != lastClusterInstFuelStr) {
-                lastClusterInstFuelStr = cInstFuelStr
-                tvClusterInstFuel.text = cInstFuelStr
+            if (lastClusterAvgFuelKmL.isNaN() ||
+                !sameCacheFloat(t.avgFuelKmL, lastClusterAvgFuelKmL) ||
+                profile.fuelUnit != lastClusterAvgFuelUnit
+            ) {
+                lastClusterAvgFuelKmL = t.avgFuelKmL
+                lastClusterAvgFuelUnit = profile.fuelUnit
+                val fuelFormatted = BikeCalculations.formatFuel(t.avgFuelKmL, profile.fuelUnit)
+                val cAvgFuelStr = if (fuelFormatted == "--") "--" else "$fuelFormatted ${profile.fuelUnit.label}"
+                if (cAvgFuelStr != lastClusterAvgFuelStr) {
+                    lastClusterAvgFuelStr = cAvgFuelStr
+                    tvClusterAvgFuel.text = cAvgFuelStr
+                }
+            }
+
+            if (lastClusterInstFuelKmL.isNaN() ||
+                !sameCacheFloat(t.instantFuelKmL, lastClusterInstFuelKmL) ||
+                profile.fuelUnit != lastClusterInstFuelUnit
+            ) {
+                lastClusterInstFuelKmL = t.instantFuelKmL
+                lastClusterInstFuelUnit = profile.fuelUnit
+                val instFuelFormatted = BikeCalculations.formatFuel(t.instantFuelKmL, profile.fuelUnit)
+                val cInstFuelStr = if (instFuelFormatted == "--") "--" else "$instFuelFormatted ${profile.fuelUnit.label}"
+                if (cInstFuelStr != lastClusterInstFuelStr) {
+                    lastClusterInstFuelStr = cInstFuelStr
+                    tvClusterInstFuel.text = cInstFuelStr
+                }
             }
         }
 
@@ -3240,7 +3863,11 @@ class BikeDashboardActivity : SurfaceActivity() {
                 lastSettingsObdStatus = t.connectionMessage
                 tvSettingsObdStatus.text = t.connectionMessage
             }
-            tvExportStatus.text = "${telemetryRepo.dataLogger.count} rows logged"
+            val rowCount = telemetryRepo.dataLogger.count
+            if (rowCount != lastSettingsExportCount) {
+                lastSettingsExportCount = rowCount
+                tvExportStatus.text = "$rowCount rows logged"
+            }
             updateTpsCalPreview()
             updateGearCalPreview()
             updateFuelCalStatus()
@@ -3268,62 +3895,83 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
 
         val hv = t.healthVerdict
-        val hvColor = when (hv.severity) {
-            HealthSeverity.OK -> themeHelper.green(isLightMode)
-            HealthSeverity.INFO -> themeHelper.textSecondary(isLightMode)
-            HealthSeverity.WARN -> themeHelper.amber(isLightMode)
-            HealthSeverity.CRIT -> themeHelper.red(isLightMode)
-        }
-        val hvText = if (hv.detail.isNotBlank()) "HEALTH: ${hv.title} — ${hv.detail}" else "HEALTH: ${hv.title}"
-        if (hvText != lastDiagHealthText) {
-            lastDiagHealthText = hvText
-            tvDiagHealthVerdict.text = hvText
-        }
-        if (hvColor != lastDiagHealthColor) {
-            lastDiagHealthColor = hvColor
-            tvDiagHealthVerdict.setTextColor(hvColor)
+        if (hv.severity != lastDiagHealthSeverity ||
+            hv.title != lastDiagHealthTitle ||
+            hv.detail != lastDiagHealthDetail
+        ) {
+            lastDiagHealthSeverity = hv.severity
+            lastDiagHealthTitle = hv.title
+            lastDiagHealthDetail = hv.detail
+            val hvColor = when (hv.severity) {
+                HealthSeverity.OK -> themeHelper.green(isLightMode)
+                HealthSeverity.INFO -> themeHelper.textSecondary(isLightMode)
+                HealthSeverity.WARN -> themeHelper.amber(isLightMode)
+                HealthSeverity.CRIT -> themeHelper.red(isLightMode)
+            }
+            val hvText = if (hv.detail.isNotBlank()) "HEALTH: ${hv.title} — ${hv.detail}" else "HEALTH: ${hv.title}"
+            if (hvText != lastDiagHealthText) {
+                lastDiagHealthText = hvText
+                tvDiagHealthVerdict.text = hvText
+            }
+            if (hvColor != lastDiagHealthColor) {
+                lastDiagHealthColor = hvColor
+                tvDiagHealthVerdict.setTextColor(hvColor)
+            }
         }
 
         // Fuel Trim Health Badge
-        val ftBadge = t.fuelTrimStatus.label
-        val ftSummary = t.fuelTrimSummary
-        val ftColor = when (t.fuelTrimStatus) {
-            FuelTrimStatus.OK -> themeHelper.green(isLightMode)
-            FuelTrimStatus.UNKNOWN -> themeHelper.textMuted(isLightMode)
-            FuelTrimStatus.RUNNING_LEAN, FuelTrimStatus.RUNNING_RICH -> themeHelper.amber(isLightMode)
-            FuelTrimStatus.AIR_LEAK -> themeHelper.red(isLightMode)
-        }
-        if (ftBadge != lastDiagFuelTrimBadge) {
-            lastDiagFuelTrimBadge = ftBadge
-            tvDiagFuelTrimBadge.text = ftBadge
-        }
-        if (ftSummary != lastDiagFuelTrimSummary) {
-            lastDiagFuelTrimSummary = ftSummary
-            tvDiagFuelTrimSummary.text = ftSummary
-        }
-        if (ftColor != lastDiagFuelTrimColor) {
-            lastDiagFuelTrimColor = ftColor
-            tvDiagFuelTrimBadge.setTextColor(ftColor)
+        if (t.fuelTrimStatus != lastDiagFuelTrimStatus ||
+            t.fuelTrimSummary != lastDiagFuelTrimSummaryRaw
+        ) {
+            lastDiagFuelTrimStatus = t.fuelTrimStatus
+            lastDiagFuelTrimSummaryRaw = t.fuelTrimSummary
+            val ftBadge = t.fuelTrimStatus.label
+            val ftSummary = t.fuelTrimSummary
+            val ftColor = when (t.fuelTrimStatus) {
+                FuelTrimStatus.OK -> themeHelper.green(isLightMode)
+                FuelTrimStatus.UNKNOWN -> themeHelper.textMuted(isLightMode)
+                FuelTrimStatus.RUNNING_LEAN, FuelTrimStatus.RUNNING_RICH -> themeHelper.amber(isLightMode)
+                FuelTrimStatus.AIR_LEAK -> themeHelper.red(isLightMode)
+            }
+            if (ftBadge != lastDiagFuelTrimBadge) {
+                lastDiagFuelTrimBadge = ftBadge
+                tvDiagFuelTrimBadge.text = ftBadge
+            }
+            if (ftSummary != lastDiagFuelTrimSummary) {
+                lastDiagFuelTrimSummary = ftSummary
+                tvDiagFuelTrimSummary.text = ftSummary
+            }
+            if (ftColor != lastDiagFuelTrimColor) {
+                lastDiagFuelTrimColor = ftColor
+                tvDiagFuelTrimBadge.setTextColor(ftColor)
+            }
         }
 
         // Last Crank Dip Test
-        val crankStr = when {
-            t.crankMinVolt <= 0.1f -> "--"
-            t.crankWeak -> String.format(Locale.US, "%.1f V · WEAK BATTERY!", t.crankMinVolt)
-            else -> String.format(Locale.US, "%.1f V · HEALTHY", t.crankMinVolt)
-        }
-        val crankColor = when {
-            t.crankMinVolt <= 0.1f -> themeHelper.textMuted(isLightMode)
-            t.crankWeak -> themeHelper.red(isLightMode)
-            else -> themeHelper.green(isLightMode)
-        }
-        if (crankStr != lastDiagCrankStr) {
-            lastDiagCrankStr = crankStr
-            tvDiagCrankStatus.text = crankStr
-        }
-        if (crankColor != lastDiagCrankColor) {
-            lastDiagCrankColor = crankColor
-            tvDiagCrankStatus.setTextColor(crankColor)
+        if (lastDiagCrankWeak == null ||
+            t.crankWeak != lastDiagCrankWeak ||
+            java.lang.Float.compare(t.crankMinVolt, lastDiagCrankMinVolt) != 0
+        ) {
+            lastDiagCrankWeak = t.crankWeak
+            lastDiagCrankMinVolt = t.crankMinVolt
+            val crankStr = when {
+                t.crankMinVolt <= 0.1f -> "--"
+                t.crankWeak -> String.format(Locale.US, "%.1f V · WEAK BATTERY!", t.crankMinVolt)
+                else -> String.format(Locale.US, "%.1f V · HEALTHY", t.crankMinVolt)
+            }
+            val crankColor = when {
+                t.crankMinVolt <= 0.1f -> themeHelper.textMuted(isLightMode)
+                t.crankWeak -> themeHelper.red(isLightMode)
+                else -> themeHelper.green(isLightMode)
+            }
+            if (crankStr != lastDiagCrankStr) {
+                lastDiagCrankStr = crankStr
+                tvDiagCrankStatus.text = crankStr
+            }
+            if (crankColor != lastDiagCrankColor) {
+                lastDiagCrankColor = crankColor
+                tvDiagCrankStatus.setTextColor(crankColor)
+            }
         }
 
         // Subtle HEALTH alert pill
@@ -3342,32 +3990,39 @@ class BikeDashboardActivity : SurfaceActivity() {
             } else {
                 themeHelper.amber(isLightMode)
             }
-            tvDiagHealthAlert.setTextColor(alertColor)
+            if (alertColor != lastDiagHealthAlertColor) {
+                lastDiagHealthAlertColor = alertColor
+                tvDiagHealthAlert.setTextColor(alertColor)
+            }
         }
 
         val ff = t.freezeFrame
-        val ffText = if (ff == null) {
-            "VIN / Freeze-Frame (Mode 02): Tap Read DTCs while connected"
-        } else {
-            val parts = ArrayList<String>()
-            ff.vin?.let { parts.add("VIN $it") }
-            ff.freezeDtc?.let { parts.add("DTC $it") }
-            ff.rpm?.let { parts.add("$it RPM") }
-            ff.speedKmh?.let { parts.add("$it km/h") }
-            ff.coolantTempC?.let { parts.add("${it}°C") }
-            ff.throttlePct?.let { parts.add(String.format(Locale.US, "THR %.0f%%", it)) }
-            ff.ltftPct?.let { parts.add(String.format(Locale.US, "LTFT %+.1f%%", it)) }
-            if (parts.isEmpty()) "VIN / Freeze-Frame: None stored by ECU" else parts.joinToString(" · ")
-        }
-        if (ffText != lastDiagFreezeStr) {
-            lastDiagFreezeStr = ffText
-            tvDiagFreezeFrame.text = ffText
+        if (!lastDiagFreezeSeen || ff != lastDiagFreezeFrame) {
+            lastDiagFreezeSeen = true
+            lastDiagFreezeFrame = ff
+            val ffText = if (ff == null) {
+                "VIN / Freeze-Frame (Mode 02): Tap Read DTCs while connected"
+            } else {
+                val parts = ArrayList<String>()
+                ff.vin?.let { parts.add("VIN $it") }
+                ff.freezeDtc?.let { parts.add("DTC $it") }
+                ff.rpm?.let { parts.add("$it RPM") }
+                ff.speedKmh?.let { parts.add("$it km/h") }
+                ff.coolantTempC?.let { parts.add("${it}°C") }
+                ff.throttlePct?.let { parts.add(String.format(Locale.US, "THR %.0f%%", it)) }
+                ff.ltftPct?.let { parts.add(String.format(Locale.US, "LTFT %+.1f%%", it)) }
+                if (parts.isEmpty()) "VIN / Freeze-Frame: None stored by ECU" else parts.joinToString(" · ")
+            }
+            if (ffText != lastDiagFreezeStr) {
+                lastDiagFreezeStr = ffText
+                tvDiagFreezeFrame.text = ffText
+            }
         }
 
         // DTC list
-        val dtcSig = t.dtcCodes.joinToString("|") { "${it.code}:${it.isPending}" }
-        if (dtcSig != lastDtcSignature) {
-            lastDtcSignature = dtcSig
+        val dtcCodes = t.dtcCodes
+        if (lastDiagDtcCodes != dtcCodes) {
+            lastDiagDtcCodes = dtcCodes
             // Remove all dynamic rows except tvDtcEmpty
             for (i in dtcListContainer.childCount - 1 downTo 0) {
                 val child = dtcListContainer.getChildAt(i)
@@ -3375,12 +4030,12 @@ class BikeDashboardActivity : SurfaceActivity() {
                     dtcListContainer.removeViewAt(i)
                 }
             }
-            if (t.dtcCodes.isEmpty()) {
+            if (dtcCodes.isEmpty()) {
                 tvDtcEmpty.visibility = View.VISIBLE
             } else {
                 tvDtcEmpty.visibility = View.GONE
                 val inflater = LayoutInflater.from(this)
-                for (dtc in t.dtcCodes) {
+                for (dtc in dtcCodes) {
                     addDtcRow(inflater, dtc)
                 }
             }
@@ -3389,16 +4044,25 @@ class BikeDashboardActivity : SurfaceActivity() {
         // Raw PID rows (reused by PID key to avoid inflation churn)
         val inflater = LayoutInflater.from(this)
         for (entry in t.rawPids) {
-            val row = pidRowViews[entry.pid] ?: run {
+            val holder = pidRowViews[entry.pid] ?: run {
                 val created = inflater.inflate(R.layout.item_bike_pid_row, pidListContainer, false)
                 if (isLightMode) {
                     themeHelper.applyTree(created, true)
                 }
-                pidRowViews[entry.pid] = created
+                val createdHolder = PidRowHolder(
+                    created.findViewById<TextView>(R.id.tv_pid_code),
+                    created.findViewById<TextView>(R.id.tv_pid_name),
+                    created.findViewById<TextView>(R.id.tv_pid_value),
+                    created.findViewById<TextView>(R.id.tv_pid_hex)
+                )
+                pidRowViews[entry.pid] = createdHolder
                 pidListContainer.addView(created)
-                created
+                createdHolder
             }
-            bindPidRow(row, entry)
+            if (holder.lastEntry != entry) {
+                holder.lastEntry = entry
+                bindPidRow(holder, entry)
+            }
         }
     }
 
@@ -3424,11 +4088,11 @@ class BikeDashboardActivity : SurfaceActivity() {
         dtcListContainer.addView(row)
     }
 
-    private fun bindPidRow(row: View, entry: RawPidEntry) {
-        row.findViewById<TextView>(R.id.tv_pid_code).text = entry.pid
-        row.findViewById<TextView>(R.id.tv_pid_name).text = entry.name
-        row.findViewById<TextView>(R.id.tv_pid_value).text = entry.valueDisplay
-        row.findViewById<TextView>(R.id.tv_pid_hex).text = entry.rawHex
+    private fun bindPidRow(holder: PidRowHolder, entry: RawPidEntry) {
+        holder.code.text = entry.pid
+        holder.name.text = entry.name
+        holder.value.text = entry.valueDisplay
+        holder.hex.text = entry.rawHex
     }
 
     private fun renderAaState(state: AaHostState) {

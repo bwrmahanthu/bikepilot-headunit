@@ -34,6 +34,7 @@ class EcoIndicatorView @JvmOverloads constructor(
     private var displayedPct: Float = 0f
     private var ecoState: EcoState = EcoState.STANDBY
     private var ecoHint: String = "STANDBY"
+    private var stateText: String = "· STANDBY"
     private var lastFrameMs: Long = 0L
 
     private val segRect = RectF()
@@ -79,7 +80,10 @@ class EcoIndicatorView @JvmOverloads constructor(
         if (!changed) return
         targetPct = clamped
         ecoState = state
-        ecoHint = hint
+        if (hint != ecoHint) {
+            ecoHint = hint
+            stateText = "· $hint"
+        }
         if (lastFrameMs == 0L) lastFrameMs = SystemClock.uptimeMillis()
         ViewCompat.postInvalidateOnAnimation(this)
     }
@@ -87,20 +91,20 @@ class EcoIndicatorView @JvmOverloads constructor(
     private fun segmentColor(idx: Int, total: Int): Int {
         val frac = (idx + 1).toFloat() / total.toFloat()
         return when {
-            frac <= 0.28f -> if (lightMode) Color.parseColor("#DC2626") else Color.parseColor("#EF4444")
-            frac <= 0.52f -> if (lightMode) Color.parseColor("#D97706") else Color.parseColor("#F59E0B")
-            frac <= 0.76f -> if (lightMode) Color.parseColor("#65A30D") else Color.parseColor("#84CC16")
-            else -> if (lightMode) Color.parseColor("#16A34A") else Color.parseColor("#22C55E")
+            frac <= 0.28f -> if (lightMode) COL_RED_LIGHT else COL_RED_DARK
+            frac <= 0.52f -> if (lightMode) COL_AMBER_LIGHT else COL_AMBER_DARK
+            frac <= 0.76f -> if (lightMode) COL_LIME_LIGHT else COL_LIME_DARK
+            else -> if (lightMode) COL_GREEN_LIGHT else COL_GREEN_DARK
         }
     }
 
     private fun activeAccentColor(): Int = when (ecoState) {
-        EcoState.STANDBY -> if (lightMode) Color.parseColor("#64748B") else Color.parseColor("#6E7781")
-        EcoState.IDLE -> if (lightMode) Color.parseColor("#0284C7") else Color.parseColor("#38BDF8")
-        EcoState.OPTIMAL -> if (lightMode) Color.parseColor("#16A34A") else Color.parseColor("#22C55E")
-        EcoState.GOOD -> if (lightMode) Color.parseColor("#65A30D") else Color.parseColor("#84CC16")
-        EcoState.MODERATE -> if (lightMode) Color.parseColor("#D97706") else Color.parseColor("#F59E0B")
-        EcoState.PUSHING -> if (lightMode) Color.parseColor("#DC2626") else Color.parseColor("#EF4444")
+        EcoState.STANDBY -> if (lightMode) COL_LABEL_LIGHT else COL_LABEL_DARK
+        EcoState.IDLE -> if (lightMode) COL_IDLE_LIGHT else COL_IDLE_DARK
+        EcoState.OPTIMAL -> if (lightMode) COL_GREEN_LIGHT else COL_GREEN_DARK
+        EcoState.GOOD -> if (lightMode) COL_LIME_LIGHT else COL_LIME_DARK
+        EcoState.MODERATE -> if (lightMode) COL_AMBER_LIGHT else COL_AMBER_DARK
+        EcoState.PUSHING -> if (lightMode) COL_RED_LIGHT else COL_RED_DARK
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -123,8 +127,8 @@ class EcoIndicatorView @JvmOverloads constructor(
             lastFrameMs = 0L
         }
 
-        val labelCol = if (lightMode) Color.parseColor("#64748B") else Color.parseColor("#6E7781")
-        val unlitCol = if (lightMode) Color.parseColor("#D8DCE3") else Color.parseColor("#1A1E26")
+        val labelCol = if (lightMode) COL_LABEL_LIGHT else COL_LABEL_DARK
+        val unlitCol = if (lightMode) COL_UNLIT_LIGHT else COL_UNLIT_DARK
         val accentCol = activeAccentColor()
 
         val key = if (ecoState == EcoState.STANDBY) -2 else displayedPct.toInt()
@@ -165,7 +169,7 @@ class EcoIndicatorView @JvmOverloads constructor(
                 if (litFrac > 0.04f) {
                     val col = segmentColor(i, segCount)
                     val a = (litFrac * 255f).toInt().coerceIn(0, 255)
-                    segPaint.color = Color.argb(a, Color.red(col), Color.green(col), Color.blue(col))
+                    segPaint.color = (col and 0x00FFFFFF) or (a shl 24)
                     canvas.drawRoundRect(segRect, r, r, segPaint)
                 }
             }
@@ -182,7 +186,7 @@ class EcoIndicatorView @JvmOverloads constructor(
 
             val topBaseY = 11.5f * density
             canvas.drawText("ECO", 0f, topBaseY, labelPaint)
-            canvas.drawText("· $ecoHint", 29f * density, topBaseY, statePaint)
+            canvas.drawText(stateText, 29f * density, topBaseY, statePaint)
             canvas.drawText(pctText, w, topBaseY, pctPaint)
 
             val segCount = 12
@@ -203,7 +207,7 @@ class EcoIndicatorView @JvmOverloads constructor(
                 if (litFrac > 0.04f) {
                     val col = segmentColor(i, segCount)
                     val a = (litFrac * 255f).toInt().coerceIn(0, 255)
-                    segPaint.color = Color.argb(a, Color.red(col), Color.green(col), Color.blue(col))
+                    segPaint.color = (col and 0x00FFFFFF) or (a shl 24)
                     canvas.drawRoundRect(segRect, r, r, segPaint)
                 }
             }
@@ -212,5 +216,22 @@ class EcoIndicatorView @JvmOverloads constructor(
         if (stillAnimating) {
             ViewCompat.postInvalidateOnAnimation(this)
         }
+    }
+
+    companion object {
+        private val COL_RED_DARK = 0xFFEF4444.toInt()
+        private val COL_RED_LIGHT = 0xFFDC2626.toInt()
+        private val COL_AMBER_DARK = 0xFFF59E0B.toInt()
+        private val COL_AMBER_LIGHT = 0xFFD97706.toInt()
+        private val COL_LIME_DARK = 0xFF84CC16.toInt()
+        private val COL_LIME_LIGHT = 0xFF65A30D.toInt()
+        private val COL_GREEN_DARK = 0xFF22C55E.toInt()
+        private val COL_GREEN_LIGHT = 0xFF16A34A.toInt()
+        private val COL_IDLE_DARK = 0xFF38BDF8.toInt()
+        private val COL_IDLE_LIGHT = 0xFF0284C7.toInt()
+        private val COL_LABEL_DARK = 0xFF6E7781.toInt()
+        private val COL_LABEL_LIGHT = 0xFF64748B.toInt()
+        private val COL_UNLIT_DARK = 0xFF1A1E26.toInt()
+        private val COL_UNLIT_LIGHT = 0xFFD8DCE3.toInt()
     }
 }
