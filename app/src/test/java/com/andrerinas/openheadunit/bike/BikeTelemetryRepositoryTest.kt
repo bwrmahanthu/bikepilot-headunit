@@ -2,7 +2,10 @@ package com.andrerinas.openheadunit.bike
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.andrerinas.openheadunit.bike.model.ObdConnectionState
 import com.andrerinas.openheadunit.bike.obd.BikeTelemetryRepository
+import com.andrerinas.openheadunit.bike.obd.DemoFrame
+import com.andrerinas.openheadunit.bike.obd.DemoTelemetrySource
 import com.andrerinas.openheadunit.utils.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -147,6 +150,111 @@ class BikeTelemetryRepositoryTest {
         // Reset persists (including across restart) and does not resurrect the legacy saved average.
         val afterReset = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { 5000L })
         assertEquals(0f, afterReset.telemetry.value.avgFuelKmL, 0.001f)
+    }
+
+    @Test
+    fun resetFuelUsedClearsOnlyFuelAndPreservesTripsAvgOdoAndBest() {
+        val (settings, _) = fakeSettings(
+            mapOf(
+                "bike-odometer-km" to 27852f,
+                "bike-trip1-km" to 87.51f,
+                "bike-trip2-km" to 42.0f,
+                "bike-trip-fuel-used-l" to 2.312f,
+                "bike-avg-fuel-kml" to 37.85f,
+                "bike-avg-fuel-distance-km" to 87.51f,
+                "bike-avg-fuel-used-l" to 2.312f,
+                "bike-fuel-ema-kml" to 38.2f,
+                "bike-best-0-60-s" to 4.2f,
+                "bike-ride-history-json" to "[{\"distanceKm\":12.3}]"
+            )
+        )
+        val repo = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { 1000L })
+        repo.resetFuelUsed()
+
+        assertEquals(0f, repo.telemetry.value.tripFuelUsedL, 0.001f)
+        assertEquals(87.51f, repo.telemetry.value.tripDistanceKm, 0.001f)
+        assertEquals(42.0f, repo.telemetry.value.trip2DistanceKm, 0.001f)
+        assertEquals(27852f, repo.telemetry.value.odometerKm, 0.001f)
+        assertEquals(37.85f, repo.telemetry.value.avgFuelKmL, 0.05f)
+
+        assertEquals(0f, settings.bikeTripFuelUsedL, 0.001f)
+        assertEquals(87.51f, settings.bikeTrip1Km, 0.001f)
+        assertEquals(42.0f, settings.bikeTrip2Km, 0.001f)
+        assertEquals(27852f, settings.bikeOdometerKm, 0.001f)
+        assertEquals(87.51f, settings.bikeAvgFuelDistanceKm, 0.001f)
+        assertEquals(2.312f, settings.bikeAvgFuelUsedL, 0.001f)
+        assertEquals(37.85f, settings.bikeAvgFuelKmL, 0.05f)
+        assertEquals(38.2f, settings.bikeFuelEmaKmL, 0.001f)
+        assertEquals(4.2f, settings.bikeBest0to60Sec, 0.001f)
+        assertEquals("[{\"distanceKm\":12.3}]", settings.bikeRideHistoryJson)
+
+        val reopened = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { 2000L })
+        assertEquals(0f, reopened.telemetry.value.tripFuelUsedL, 0.001f)
+        assertEquals(87.51f, reopened.telemetry.value.tripDistanceKm, 0.001f)
+        assertEquals(37.85f, reopened.telemetry.value.avgFuelKmL, 0.05f)
+    }
+
+    @Test
+    fun demoModeLeavesSavedCountersBestTimersAndRideHistoryStatic() {
+        val historyJson = "[{\"distanceKm\":12.3}]"
+        val initial = mapOf(
+            "bike-odometer-km" to 27852f,
+            "bike-trip1-km" to 87.51f,
+            "bike-trip2-km" to 42f,
+            "bike-trip-fuel-used-l" to 2.312f,
+            "bike-avg-fuel-kml" to 37.85f,
+            "bike-avg-fuel-distance-km" to 87.51f,
+            "bike-avg-fuel-used-l" to 2.312f,
+            "bike-fuel-ema-kml" to 38.2f,
+            "bike-best-0-60-s" to 4.2f,
+            "bike-best-0-100-s" to 8.8f,
+            "bike-best-40-80-s" to 3.1f,
+            "bike-ride-history-json" to historyJson,
+            "obd-demo-mode" to false
+        )
+        val (settings, store) = fakeSettings(initial)
+        var fakeNow = 10_000L
+        val repo = BikeTelemetryRepository(mock(Context::class.java), settings, clockMs = { fakeNow })
+        repo.startDemoMode()
+
+        val frame = DemoFrame(
+            rpm = 7200,
+            speedKmh = 128f,
+            gear = 4,
+            coolantTempC = 96,
+            throttlePct = 82f,
+            batteryVoltageV = 14.0f,
+            engineLoadPct = 78f,
+            intakeTempC = 35,
+            mafGps = 32f,
+            demoFaultActive = false,
+            dtcCodes = emptyList(),
+            milOn = false,
+            rawPids = emptyList(),
+            supportedPids = DemoTelemetrySource.SUPPORTED_PIDS
+        )
+        repeat(40) {
+            repo.applyDemoFrame(frame, repo.profile.value, 0.25f, fakeNow)
+            fakeNow += 250L
+        }
+
+        val t = repo.telemetry.value
+        assertEquals(ObdConnectionState.DEMO, t.connectionState)
+        assertEquals(27852f, t.odometerKm, 0.001f)
+        assertEquals(87.51f, t.tripDistanceKm, 0.001f)
+        assertEquals(42f, t.trip2DistanceKm, 0.001f)
+        assertEquals(2.312f, t.tripFuelUsedL, 0.001f)
+        assertEquals(37.85f, t.avgFuelKmL, 0.05f)
+        assertEquals(0, t.maxRpm)
+        assertEquals(0, t.maxSpeedKmh)
+        assertEquals(0, t.peakTempC)
+
+        // Let >60s pass, then stop Demo Mode: it must not append a ride-history entry or flush stats.
+        fakeNow += 120_000L
+        repo.disconnect()
+        assertEquals(historyJson, settings.bikeRideHistoryJson)
+        val expectedStore = initial.toMutableMap().apply { this["obd-demo-mode"] = true }
+        assertEquals(expectedStore, store)
     }
 
     @Test

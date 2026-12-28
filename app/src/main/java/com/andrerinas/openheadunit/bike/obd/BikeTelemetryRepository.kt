@@ -86,6 +86,12 @@ class BikeTelemetryRepository(
     private var lastDistanceFlushMs = 0L
 
     private val fuelTrimTracker = FuelTrimHealthTracker()
+    private val demoFuelTrimTracker = FuelTrimHealthTracker()
+    private val demoEconomyAnalyzer = EconomyAnalyzer()
+    private val demoElevationTracker = ElevationTracker()
+    private var demoRideScore = 10.0f
+    private var demoPrevScoreSpeedKmh = 0f
+    private var demoSessionActive = false
     private val crankDipTracker = CrankDipTracker(
         initialMinVolt = settings.bikeLastCrankMinVolt,
         initialTimeMs = settings.bikeLastCrankTimeMs
@@ -238,8 +244,12 @@ class BikeTelemetryRepository(
         stopDemoLoop()
         bluetoothSource.disconnect()
         synchronized(stateLock) {
-            maybeSaveRideHistoryLocked(nowMs())
-            persistDistancesLocked(nowMs(), force = true)
+            val demoWasActive = demoSessionActive
+            demoSessionActive = false
+            if (!demoWasActive) {
+                maybeSaveRideHistoryLocked(nowMs())
+                persistDistancesLocked(nowMs(), force = true)
+            }
         }
         _telemetry.value = _telemetry.value.copy(
             connectionState = ObdConnectionState.DISCONNECTED,
@@ -257,14 +267,14 @@ class BikeTelemetryRepository(
         bluetoothSource.disconnect()
         stopDemoLoop()
         synchronized(stateLock) {
+            demoSessionActive = true
+            demoRideScore = 10.0f
+            demoPrevScoreSpeedKmh = 0f
+            demoFuelTrimTracker.reset()
+            demoEconomyAnalyzer.reset()
+            demoElevationTracker.reset()
             rawPidMap.clear()
             if (sessionStartMs == 0L) sessionStartMs = nowMs()
-            if (rideStartMs == 0L) {
-                rideStartMs = nowMs()
-                rideStartDistKm = tripDistanceKm
-                rideStartFuelL = tripFuelUsedL
-                rideSavedForSession = false
-            }
             lastSampleMs = nowMs()
             lastIntegrationMs = 0L
             lastRpmFreshMs = 0L
@@ -316,6 +326,7 @@ class BikeTelemetryRepository(
 
         stopDemoLoop()
         synchronized(stateLock) {
+            demoSessionActive = false
             rawPidMap.clear()
             if (sessionStartMs == 0L) sessionStartMs = nowMs()
             if (rideStartMs == 0L) {
@@ -412,8 +423,12 @@ class BikeTelemetryRepository(
         stopDemoLoop()
         bluetoothSource.disconnect()
         synchronized(stateLock) {
-            maybeSaveRideHistoryLocked(nowMs())
-            persistDistancesLocked(nowMs(), force = true)
+            val demoWasActive = demoSessionActive
+            demoSessionActive = false
+            if (!demoWasActive) {
+                maybeSaveRideHistoryLocked(nowMs())
+                persistDistancesLocked(nowMs(), force = true)
+            }
         }
         zeroLiveReadings(ObdConnectionState.DISCONNECTED, "Disconnected")
     }
@@ -618,6 +633,19 @@ class BikeTelemetryRepository(
         )
     }
 
+    /** Clears only Fuel Used and starts a fresh trip fuel total (leaves Trip 1/2, AVG Fuel, and odo intact). */
+    fun resetFuelUsed() {
+        val now = nowMs()
+        synchronized(stateLock) {
+            tripFuelUsedL = 0f
+            lastFlushedTripFuelL = 0f
+            rideStartFuelL = 0f
+            settings.bikeTripFuelUsedL = 0f
+            persistDistancesLocked(now, force = true)
+        }
+        _telemetry.value = _telemetry.value.copy(tripFuelUsedL = 0f)
+    }
+
     /** Resets persistent Trip 2 distance to 0 and saves immediately. */
     fun resetTrip2() {
         val odoSnapshot = synchronized(stateLock) {
@@ -760,7 +788,7 @@ class BikeTelemetryRepository(
     }
 
     private fun maybeSaveRideHistoryLocked(nowMs: Long) {
-        if (rideSavedForSession || rideStartMs <= 0L) return
+        if (demoSessionActive || rideSavedForSession || rideStartMs <= 0L) return
         val dist = (tripDistanceKm - rideStartDistKm).coerceAtLeast(0f)
         val durSec = ((nowMs - rideStartMs) / 1000L).coerceAtLeast(0L)
         if (dist < 0.2f && durSec < 60L) return
@@ -795,7 +823,7 @@ class BikeTelemetryRepository(
         settings.obdProtocol = proto.trim().ifEmpty { "0" }
     }
 
-    private fun applyDemoFrame(frame: DemoFrame, profile: VehicleProfile, dtSec: Float, nowMs: Long) {
+    internal fun applyDemoFrame(frame: DemoFrame, profile: VehicleProfile, dtSec: Float, nowMs: Long) {
         val speedKmh = profile.calibrateSpeedKmh(frame.speedKmh)
         val fuelFlowLph = BikeCalculations.estimateFuelFlowLph(
             mafGps = frame.mafGps,
@@ -811,38 +839,27 @@ class BikeTelemetryRepository(
             (speedKmh / fuelFlowLph).coerceIn(0f, 99.9f)
         } else 0f
         val snapshot = synchronized(stateLock) {
-            val deltaKm = (speedKmh * (dtSec / 3600f)).coerceAtLeast(0f)
-            val deltaL = (fuelFlowLph * (dtSec / 3600f)).coerceAtLeast(0f)
-            tripDistanceKm += deltaKm
-            trip2DistanceKm += deltaKm
-            odometerKm += deltaKm
-            tripFuelUsedL += deltaL
-            avgFuelDistanceKm += deltaKm
-            avgFuelUsedL += deltaL
-            updateAvgFuelKmLFromAccumulatorLocked()
-            maybePersistDistancesLocked(nowMs)
-            if (frame.rpm > maxRpm) maxRpm = frame.rpm
-            val speedInt = speedKmh.roundToInt()
-            if (speedInt > maxSpeedKmh) maxSpeedKmh = speedInt
-            if (frame.coolantTempC > peakTempC) peakTempC = frame.coolantTempC
-
-            if (instFuel > 1f) {
-                fuelEmaKmL = if (fuelEmaKmL <= 0f) instFuel else fuelEmaKmL * 0.96f + instFuel * 0.04f
-            }
+            if (!demoSessionActive) return
+            // Demo Mode animates live gauges only: saved counters, peaks, AVG/EMA, best timers,
+            // ride history, and SharedPreferences are never modified by simulated frames.
             val avgFuel = avgFuelKmL
             val avgFuelBasis = if (avgFuel > 0f) avgFuel else profile.baselineKmL
             val rangeKm = BikeCalculations.estimateRangeKm(avgFuelBasis, profile.tankCapacityL, tripDistanceKm)
-            updateRideScoreLocked(speedKmh, frame.rpm, frame.throttlePct, avgFuelBasis, dtSec, profile)
-            elevationTracker.update(frame.advanced.altitudeM, tripDistanceKm, speedKmh)
-            if (accelTimers.update(frame.speedKmh, nowMs)) {
-                settings.bikeBest0to60Sec = accelTimers.best0to60Sec
-                settings.bikeBest0to100Sec = accelTimers.best0to100Sec
-                settings.bikeBest40to80Sec = accelTimers.best40to80Sec
-            }
-            lastGear = frame.gear
+            demoRideScore = computeRideScore(
+                currentScore = demoRideScore,
+                prevSpeedKmh = demoPrevScoreSpeedKmh,
+                speedKmh = speedKmh,
+                rpm = frame.rpm,
+                throttlePct = frame.throttlePct,
+                avgKmL = avgFuelBasis,
+                dtSec = dtSec,
+                profile = profile
+            )
+            demoPrevScoreSpeedKmh = speedKmh
+            demoElevationTracker.update(frame.advanced.altitudeM, tripDistanceKm, speedKmh)
 
             pushHistoryIfDueLocked(nowMs, frame.rpm.toFloat(), speedKmh, frame.coolantTempC.toFloat(), frame.throttlePct)
-            fuelTrimTracker.update(
+            demoFuelTrimTracker.update(
                 stftPct = frame.advanced.stftPct,
                 ltftPct = frame.advanced.ltftPct,
                 coolantTempC = frame.coolantTempC,
@@ -856,14 +873,14 @@ class BikeTelemetryRepository(
                 coolantTempC = frame.coolantTempC,
                 enabled = settings.bikeDynamicColdRedline
             )
-            val eco = economyAnalyzer.update(
+            val eco = demoEconomyAnalyzer.update(
                 rpm = frame.rpm,
                 speedKmh = speedKmh,
                 throttlePct = frame.throttlePct,
                 instantFuelKmL = instFuel,
                 avgFuelKmL = avgFuel,
                 coolantTempC = frame.coolantTempC,
-                fuelTrimStatus = fuelTrimTracker.status,
+                fuelTrimStatus = demoFuelTrimTracker.status,
                 effectiveAmberRpm = effRedline.amberRpm,
                 effectiveRedlineRpm = effRedline.redlineRpm,
                 dtSec = dtSec,
@@ -902,10 +919,10 @@ class BikeTelemetryRepository(
                 rawPids = frame.rawPids,
                 dtcCodes = frame.dtcCodes,
                 demoFaultActive = frame.demoFaultActive,
-                rideScore = rideScore,
+                rideScore = demoRideScore,
                 advanced = frame.advanced,
-                elevGainM = elevationTracker.gainMeters,
-                slopePct = elevationTracker.slopePct,
+                elevGainM = demoElevationTracker.gainMeters,
+                slopePct = demoElevationTracker.slopePct,
                 best0to60Sec = accelTimers.best0to60Sec,
                 best0to100Sec = accelTimers.best0to100Sec,
                 best40to80Sec = accelTimers.best40to80Sec,
@@ -913,8 +930,8 @@ class BikeTelemetryRepository(
                 last0to100Sec = accelTimers.last0to100Sec,
                 last40to80Sec = accelTimers.last40to80Sec,
                 imu = currentImu,
-                fuelTrimStatus = fuelTrimTracker.status,
-                fuelTrimSummary = fuelTrimTracker.summary,
+                fuelTrimStatus = demoFuelTrimTracker.status,
+                fuelTrimSummary = demoFuelTrimTracker.summary,
                 crankMinVolt = crankDipTracker.minVolt,
                 crankWeak = crankDipTracker.isWeak,
                 effectiveAmberRpm = effRedline.amberRpm,
@@ -1352,12 +1369,33 @@ class BikeTelemetryRepository(
         dtSec: Float,
         profile: VehicleProfile
     ) {
-        if (speedKmh < 3f && rpm < 600) {
-            prevScoreSpeedKmh = speedKmh
-            return
-        }
-        val decelRate = if (dtSec > 0.02f) (speedKmh - prevScoreSpeedKmh) / dtSec else 0f
+        rideScore = computeRideScore(
+            currentScore = rideScore,
+            prevSpeedKmh = prevScoreSpeedKmh,
+            speedKmh = speedKmh,
+            rpm = rpm,
+            throttlePct = throttlePct,
+            avgKmL = avgKmL,
+            dtSec = dtSec,
+            profile = profile
+        )
         prevScoreSpeedKmh = speedKmh
+    }
+
+    private fun computeRideScore(
+        currentScore: Float,
+        prevSpeedKmh: Float,
+        speedKmh: Float,
+        rpm: Int,
+        throttlePct: Float,
+        avgKmL: Float,
+        dtSec: Float,
+        profile: VehicleProfile
+    ): Float {
+        if (speedKmh < 3f && rpm < 600) {
+            return currentScore
+        }
+        val decelRate = if (dtSec > 0.02f) (speedKmh - prevSpeedKmh) / dtSec else 0f
 
         // 1. Fuel efficiency (40%) relative to profile baseline
         val base = profile.baselineKmL.coerceAtLeast(5f)
@@ -1383,7 +1421,7 @@ class BikeTelemetryRepository(
         }
 
         val instantComposite = (effScore * 0.40f + smoothScore * 0.30f + gearScore * 0.30f).coerceIn(0f, 10f)
-        rideScore = (rideScore * 0.96f + instantComposite * 0.04f).coerceIn(0f, 10f)
+        return (currentScore * 0.96f + instantComposite * 0.04f).coerceIn(0f, 10f)
     }
 
     private fun sanitizeKm(value: Float): Float =

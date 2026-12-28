@@ -1169,6 +1169,17 @@ class BikeDashboardActivity : SurfaceActivity() {
             .show()
     }
 
+    private fun showResetFuelUsedDialog() {
+        AlertDialog.Builder(this, themeHelper.dialogStyle(isLightMode))
+            .setTitle(R.string.bike_cluster_reset_fuel_used_title)
+            .setMessage(R.string.bike_cluster_reset_fuel_used_msg)
+            .setNegativeButton(R.string.bike_cancel, null)
+            .setPositiveButton(R.string.bike_reset) { _, _ ->
+                telemetryRepo.resetFuelUsed()
+            }
+            .show()
+    }
+
     private fun showEditOdometerDialog() {
         val isMph = currentProfile.speedUnit == SpeedUnit.MPH
         val unitLabel = if (isMph) "mi" else "km"
@@ -1795,6 +1806,10 @@ class BikeDashboardActivity : SurfaceActivity() {
         rebuildAdvPidPickerChips()
         rebuildAdvClusterGrid()
 
+        findViewById<View>(R.id.cell_adv_sum_fuel_used).setOnClickListener {
+            showResetFuelUsedDialog()
+        }
+
         findViewById<View>(R.id.btn_adv_pids_all).setOnClickListener {
             enabledAdvPids = AdvancedPidItem.entries.toMutableSet()
             persistAndRefreshAdvPids()
@@ -1921,6 +1936,12 @@ class BikeDashboardActivity : SurfaceActivity() {
             val card = inflater.inflate(R.layout.item_bike_adv_pid_card, row, false)
             card.findViewById<TextView>(R.id.tv_adv_card_label).text = item.label
             card.findViewById<TextView>(R.id.tv_adv_card_pid).text = item.pidCode
+            if (item == AdvancedPidItem.FUEL_USED) {
+                card.findViewById<TextView>(R.id.tv_adv_card_value).textSize = 24f
+                card.isClickable = true
+                card.isFocusable = true
+                card.setOnClickListener { showResetFuelUsedDialog() }
+            }
             if (isLightMode) {
                 themeHelper.applyTree(card, true)
             }
@@ -2924,7 +2945,7 @@ class BikeDashboardActivity : SurfaceActivity() {
             }
 
             val odoConverted = BikeCalculations.convertSpeed(t.odometerKm, profile.speedUnit).toInt()
-            val odoStr = String.format(Locale.US, "%,d %s", odoConverted, distSuffix)
+            val odoStr = String.format(Locale.US, "%,d", odoConverted)
             if (odoStr != lastOdoStr) {
                 lastOdoStr = odoStr
                 tvDashOdo.text = odoStr

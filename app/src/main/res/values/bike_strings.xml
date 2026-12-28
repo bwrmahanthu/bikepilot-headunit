@@ -157,6 +157,8 @@
     <string name="bike_cluster_reset_trip_msg">This will reset this trip counter back to 0.0.</string>
     <string name="bike_cluster_reset_avg_title">Reset AVG Fuel?</string>
     <string name="bike_cluster_reset_avg_msg">This clears the average fuel economy and starts a fresh average. Trip and odometer readings are kept.</string>
+    <string name="bike_cluster_reset_fuel_used_title">Reset Fuel Used?</string>
+    <string name="bike_cluster_reset_fuel_used_msg">This resets only the Fuel Used counter to 0.00 L. Trip distance, AVG Fuel, and odometer readings are kept.</string>
     <string name="bike_cluster_tile_add">ADD METRIC</string>
     <string name="bike_save">Save</string>
     <string name="bike_reset">Reset</string>
