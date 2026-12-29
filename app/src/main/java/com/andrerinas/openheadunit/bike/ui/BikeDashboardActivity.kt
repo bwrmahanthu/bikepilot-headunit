@@ -168,6 +168,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var chipBackToSplit: View
     private lateinit var chipAaFitMode: ImageView
     private lateinit var aaBorderOverlay: View
+    private lateinit var aaCornerMask: AaCornerMaskView
     private var localAaErrorMessage: String? = null
 
     // Tab root views
@@ -796,6 +797,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         updateAdvPidPickerChipStyles()
         rebuildGearLearnButtons(currentProfile)
         updateGearCalPreview()
+        updateAaCornerMask()
 
         // Force live dynamic colors to refresh cleanly in the new theme.
         resetRenderCaches()
@@ -1018,6 +1020,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         chipBackToSplit = findViewById(R.id.chip_back_to_split)
         chipAaFitMode = findViewById(R.id.chip_aa_fit_mode)
         aaBorderOverlay = findViewById(R.id.aa_border_overlay)
+        aaCornerMask = findViewById(R.id.aa_corner_mask)
 
         viewTabDashboard = findViewById(R.id.view_tab_dashboard)
         viewTabCluster = findViewById(R.id.view_tab_cluster)
@@ -2977,6 +2980,7 @@ class BikeDashboardActivity : SurfaceActivity() {
             lp.gravity = Gravity.CENTER
             lp.setMargins(0, 0, 0, 0)
             aaBorderOverlay.visibility = View.GONE
+            aaCornerMask.visibility = View.GONE
             aaNavChipsRow.visibility = View.VISIBLE
             projectionController.setCornerRadiusDp(0f)
         } else {
@@ -2997,8 +3001,22 @@ class BikeDashboardActivity : SurfaceActivity() {
             aaBorderOverlay.visibility = View.VISIBLE
             aaNavChipsRow.visibility = View.GONE
             projectionController.setCornerRadiusDp(10f)
+            updateAaCornerMask()
         }
         aaHostContainer.layoutParams = lp
+    }
+
+    /** In Light Mode only, mask the square SurfaceView corners so the tile reads as rounded. */
+    private fun updateAaCornerMask() {
+        if (!::aaCornerMask.isInitialized) return
+        val show = isLightMode && activeTab != Tab.NAVIGATION
+        if (show) {
+            aaCornerMask.setCornerRadiusDp(10f)
+            aaCornerMask.setMaskColor(BikeThemeHelper.COLOR_LIGHT_BG)
+            aaCornerMask.visibility = View.VISIBLE
+        } else {
+            aaCornerMask.visibility = View.GONE
+        }
     }
 
     private fun minMaxInto(data: FloatArray, out: FloatArray) {

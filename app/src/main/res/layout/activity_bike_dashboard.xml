@@ -506,6 +506,15 @@
                     app:tint="#FFFFFF" />
             </LinearLayout>
 
+            <!-- Corner mask: hides the square SurfaceView corners outside the rounded tile in Light Mode -->
+            <com.andrerinas.openheadunit.bike.ui.AaCornerMaskView
+                android:id="@+id/aa_corner_mask"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clickable="false"
+                android:focusable="false"
+                android:visibility="gone" />
+
             <!-- Sleek rounded outer border overlay (split mode) -->
             <View
                 android:id="@+id/aa_border_overlay"

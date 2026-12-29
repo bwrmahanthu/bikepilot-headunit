@@ -379,7 +379,7 @@ class BikeThemeHelper(private val context: Context) {
             addState(intArrayOf(android.R.attr.state_pressed), rect(Color.parseColor("#E4E4E7"), 14f, COLOR_LIGHT_TEXT_PRIMARY))
             addState(intArrayOf(), rect(COLOR_LIGHT_BG, 14f, COLOR_LIGHT_BORDER))
         }
-        BgToken.AA_CONTAINER -> rect(COLOR_LIGHT_SURFACE, 12f, COLOR_LIGHT_BORDER)
+        BgToken.AA_CONTAINER -> rect(COLOR_LIGHT_SURFACE, 10f, COLOR_LIGHT_BORDER)
         BgToken.AA_BORDER -> rect(Color.TRANSPARENT, 10f, COLOR_LIGHT_BORDER_STRONG)
         BgToken.TAB_ACTIVE -> GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
