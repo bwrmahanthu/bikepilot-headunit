@@ -413,6 +413,9 @@ class EmbeddedProjectionController(
         ) {
             val vw = (if (viewWidth > 0) viewWidth else projectionView.width).toFloat()
             val vh = (if (viewHeight > 0) viewHeight else projectionView.height).toFloat()
+            // Re-assert UI crop margins when video focus is regained so an early pre-ServiceDiscovery
+            // TX cannot leave AA stuck with 0x0 margins.
+            lastSentMargins = null
             syncUiConfigMargins(vw, vh, videoWidth.toFloat(), videoHeight.toFloat())
             try {
                 comm.send(VideoFocusEvent(gain = true, unsolicited = true))
@@ -458,6 +461,7 @@ class EmbeddedProjectionController(
     private fun applyVideoDimensions(width: Int, height: Int) {
         videoWidth = width
         videoHeight = height
+        lastSentMargins = null
         touchOverlayView.negotiatedWidth = width
         touchOverlayView.negotiatedHeight = height
         touchOverlayView.marginWidth = 0f
