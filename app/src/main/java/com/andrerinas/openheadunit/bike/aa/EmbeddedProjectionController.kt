@@ -411,12 +411,15 @@ class EmbeddedProjectionController(
             !comm.isProjectionVideoFocusSuppressed &&
             boundSurface?.isValid == true
         ) {
-            val vw = (if (viewWidth > 0) viewWidth else projectionView.width).toFloat()
-            val vh = (if (viewHeight > 0) viewHeight else projectionView.height).toFloat()
-            // Re-assert UI crop margins when video focus is regained so an early pre-ServiceDiscovery
-            // TX cannot leave AA stuck with 0x0 margins.
-            lastSentMargins = null
-            syncUiConfigMargins(vw, vh, videoWidth.toFloat(), videoHeight.toFloat())
+            val parentResizing = (hostContainer.parent as? View)?.isLayoutRequested == true
+            if (!parentResizing) {
+                val vw = (if (viewWidth > 0) viewWidth else projectionView.width).toFloat()
+                val vh = (if (viewHeight > 0) viewHeight else projectionView.height).toFloat()
+                // Re-assert UI crop margins when video focus is regained so an early pre-ServiceDiscovery
+                // TX cannot leave AA stuck with 0x0 margins.
+                lastSentMargins = null
+                syncUiConfigMargins(vw, vh, videoWidth.toFloat(), videoHeight.toFloat())
+            }
             try {
                 comm.send(VideoFocusEvent(gain = true, unsolicited = true))
             } catch (_: Throwable) {
@@ -459,9 +462,12 @@ class EmbeddedProjectionController(
     }
 
     private fun applyVideoDimensions(width: Int, height: Int) {
+        val changed = (width != videoWidth || height != videoHeight)
         videoWidth = width
         videoHeight = height
-        lastSentMargins = null
+        if (changed) {
+            lastSentMargins = null
+        }
         touchOverlayView.negotiatedWidth = width
         touchOverlayView.negotiatedHeight = height
         touchOverlayView.marginWidth = 0f
@@ -505,6 +511,10 @@ class EmbeddedProjectionController(
             scaleY = viewRatio / videoRatio
         }
 
+        // Sync margins BEFORE mutating surfaceView.layoutParams, because setLayoutParams() marks
+        // hostContainer and its parent as layout-requested and would suppress our own TX.
+        syncUiConfigMargins(vw, vh, cw, ch)
+
         if (textureView != null) {
             transformMatrix.reset()
             transformMatrix.setScale(scaleX, scaleY, vw / 2f, vh / 2f)
@@ -526,7 +536,6 @@ class EmbeddedProjectionController(
             }
             // Avoid clipBounds on SurfaceView: can blank MediaTek HWComposer overlays with COVER crop.
         }
-        syncUiConfigMargins(vw, vh, cw, ch)
     }
 
     private fun computeCoverCropMargins(vw: Float, vh: Float, cw: Float, ch: Float): VideoMargins {
@@ -570,8 +579,11 @@ class EmbeddedProjectionController(
             applyOverlayInsets(0, 0, 0, 0)
             return
         }
-        if (hostContainer.isLayoutRequested) {
-            // Wait for the pending layout pass so we don't send stale margins to Android Auto.
+        // Only defer while our parent container (aa_host_container) is resizing between
+        // split/full tabs. Do NOT check hostContainer.isLayoutRequested here, because updating
+        // surfaceView.layoutParams sets it true and would block the corrected margins forever.
+        val parentResizing = (hostContainer.parent as? View)?.isLayoutRequested == true
+        if (parentResizing) {
             return
         }
         val target = computeCoverCropMargins(vw, vh, cw, ch)
