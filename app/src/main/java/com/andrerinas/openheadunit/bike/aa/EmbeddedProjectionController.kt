@@ -94,9 +94,23 @@ class EmbeddedProjectionController(
     private var cornerRadiusPx: Float = 0f
     private var videoContentMarginsEnabled: Boolean = true
     private var lastSentMargins: VideoMargins? = null
+    private var pendingTransformPost: Boolean = false
+    private val applyTransformRunnable = Runnable {
+        pendingTransformPost = false
+        if (!isDestroyed) {
+            applyContainTransform()
+        }
+    }
 
     var fitMode: Settings.VideoFitMode = Settings.VideoFitMode.CONTAIN
         private set
+
+    private fun scheduleApplyContainTransform() {
+        if (isDestroyed) return
+        if (pendingTransformPost) return
+        pendingTransformPost = true
+        hostContainer.post(applyTransformRunnable)
+    }
 
     private val dimensionsListener = object : VideoDimensionsListener {
         override fun onVideoDimensionsChanged(dimensions: VideoDimensions) {
@@ -117,7 +131,9 @@ class EmbeddedProjectionController(
         if (newW != oldW || newH != oldH || newW != viewWidth || newH != viewHeight) {
             viewWidth = newW
             viewHeight = newH
-            applyContainTransform()
+            // Defer layoutParams & margin updates out of the layout pass to prevent dropped
+            // requestLayout() calls and clipped SurfaceView bounds on split/full switches.
+            scheduleApplyContainTransform()
         }
     }
 
@@ -209,6 +225,8 @@ class EmbeddedProjectionController(
         if (isDestroyed) return
         isDestroyed = true
         mainHandler.removeCallbacksAndMessages(null)
+        hostContainer.removeCallbacks(applyTransformRunnable)
+        pendingTransformPost = false
         hostContainer.removeOnLayoutChangeListener(layoutChangeListener)
         projectionIView.removeCallback(surfaceCallbacks)
         unregisterDimensionsListener()
@@ -458,6 +476,10 @@ class EmbeddedProjectionController(
         val ch = videoHeight.toFloat()
         if (vw <= 0f || vh <= 0f || cw <= 0f || ch <= 0f) return
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2 && hostContainer.isInLayout) {
+            scheduleApplyContainTransform()
+            return
+        }
         val viewRatio = vw / vh
         val videoRatio = cw / ch
         val screenIsRelativelyWider = viewRatio > videoRatio
@@ -542,6 +564,10 @@ class EmbeddedProjectionController(
         if (comm.connectionState.value !is CommManager.ConnectionState.TransportStarted) {
             lastSentMargins = null
             applyOverlayInsets(0, 0, 0, 0)
+            return
+        }
+        if (hostContainer.isLayoutRequested) {
+            // Wait for the pending layout pass so we don't send stale margins to Android Auto.
             return
         }
         val target = computeCoverCropMargins(vw, vh, cw, ch)
