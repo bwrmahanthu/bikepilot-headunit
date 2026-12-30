@@ -42,22 +42,32 @@ class AaCornerMaskView @JvmOverloads constructor(
         val px = dp.coerceAtLeast(0f) * density
         if (cornerRadiusPx == px) return
         cornerRadiusPx = px
+        rebuildMaskPath(width, height)
         invalidate()
     }
 
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        rebuildMaskPath(w, h)
+    }
+
+    private fun rebuildMaskPath(wInt: Int, hInt: Int) {
+        maskPath.reset()
+        val w = wInt.toFloat()
+        val h = hInt.toFloat()
         if (w <= 0f || h <= 0f) return
         val radius = cornerRadiusPx.coerceAtMost(minOf(w, h) * 0.5f)
         if (radius <= 0f) return
-
-        maskPath.reset()
         maskPath.fillType = Path.FillType.EVEN_ODD
         maskPath.addRect(0f, 0f, w, h, Path.Direction.CW)
         maskRect.set(0f, 0f, w, h)
         maskPath.addRoundRect(maskRect, radius, radius, Path.Direction.CW)
-        canvas.drawPath(maskPath, maskPaint)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (!maskPath.isEmpty) {
+            canvas.drawPath(maskPath, maskPaint)
+        }
     }
 }

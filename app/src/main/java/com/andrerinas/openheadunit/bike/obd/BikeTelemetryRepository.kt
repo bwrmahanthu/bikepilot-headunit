@@ -974,7 +974,16 @@ class BikeTelemetryRepository(
             if (hasFreshMaf) lastMafFreshMs = nowMs
 
             val rpm = sample.rpm ?: cur.rpm
-            val rawSpeedKmh = sample.speedKmh?.toFloat()
+            val rawVolt = sample.batteryVoltageV
+            val voltage = when {
+                rawVolt == null -> cur.batteryVoltageV
+                rawVolt in 0.01f..4.99f -> cur.batteryVoltageV // Ignore key-off unpowered glitch (e.g. 0.02V)
+                else -> rawVolt
+            }
+            val rawSpeedKmh = sample.speedKmh?.toFloat()?.let { spd ->
+                // Ignore key-off dummy speed frames (e.g. 10 km/h -> 11.0 km/h) when engine is stopped
+                if (rpm == 0 && (cur.rpm == 0 || (rawVolt != null && rawVolt < 5.0f)) && spd > 0f) 0f else spd
+            }
             val wheelRawSpeed = if (rawSpeedKmh != null) {
                 latestRawSpeedKmh = rawSpeedKmh.coerceAtLeast(0f)
                 latestRawSpeedKmh
@@ -986,13 +995,17 @@ class BikeTelemetryRepository(
                 rawSpeedKmh <= 0f -> 0f
                 else -> profile.calibrateSpeedKmh(rawSpeedKmh)
             }
-            val coolant = sample.coolantTempC ?: cur.coolantTempC
+            val incCoolant = sample.coolantTempC
+            val coolant = when {
+                incCoolant == null -> cur.coolantTempC
+                rpm == 0 && cur.coolantTempC > 0 && incCoolant - cur.coolantTempC > 10 -> cur.coolantTempC
+                else -> incCoolant
+            }
             val rawThrottle = sample.throttlePct ?: cur.rawThrottlePct
             val throttle = profile.calibrateThrottlePct(rawThrottle)
             val load = sample.engineLoadPct ?: cur.engineLoadPct
             val intake = sample.intakeTempC ?: cur.intakeTempC
             val maf = sample.mafGps ?: cur.mafGps
-            val voltage = sample.batteryVoltageV ?: cur.batteryVoltageV
             val mil = sample.milOn ?: cur.milOn
 
             val prevAdv = cur.advanced
@@ -1290,6 +1303,7 @@ class BikeTelemetryRepository(
     }
 
     private fun persistDistancesLocked(nowMs: Long, force: Boolean = false) {
+        if (demoSessionActive) return
         val odoDirty = force || odometerKm != lastFlushedOdometerKm
         val trip1Dirty = force || tripDistanceKm != lastFlushedTrip1Km
         val trip2Dirty = force || trip2DistanceKm != lastFlushedTrip2Km
