@@ -34,6 +34,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
@@ -358,6 +359,20 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private var selectedTachTarget: TachTarget = TachTarget.BOTH
+    private enum class SettingsTab { CONNECT, BIKE, CALIBRATE, DISPLAY, DATA }
+    private var activeSettingsTab: SettingsTab = SettingsTab.CONNECT
+    private lateinit var settingsScrollRoot: ScrollView
+    private lateinit var settingsSaveFooter: View
+    private lateinit var btnSettingsTabConnect: TextView
+    private lateinit var btnSettingsTabBike: TextView
+    private lateinit var btnSettingsTabCalibrate: TextView
+    private lateinit var btnSettingsTabDisplay: TextView
+    private lateinit var btnSettingsTabData: TextView
+    private lateinit var settingsSectionConnect: View
+    private lateinit var settingsSectionBike: View
+    private lateinit var settingsSectionCalibrate: View
+    private lateinit var settingsSectionDisplay: View
+    private lateinit var settingsSectionData: View
     private var clusterTileAddLabel: String = "ADD METRIC"
     private lateinit var tvFuelCalStatus: TextView
     private var lastAlertLevel: ShiftAlertLevel = ShiftAlertLevel.NONE
@@ -790,6 +805,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         refreshTachTargetButtonStyles()
         refreshTachStyleButtonStyles()
         refreshTachAccentButtonStyles()
+        refreshSettingsTabStyles()
         chartRpm.setLightMode(light)
         chartSpeed.setLightMode(light)
         chartTemp.setLightMode(light)
@@ -1183,6 +1199,18 @@ class BikeDashboardActivity : SurfaceActivity() {
         btnTachTargetCluster = findViewById(R.id.btn_tach_target_cluster)
         btnTachTargetDashboard = findViewById(R.id.btn_tach_target_dashboard)
         btnTachTargetBoth = findViewById(R.id.btn_tach_target_both)
+        settingsScrollRoot = findViewById(R.id.settings_scroll_root)
+        settingsSaveFooter = findViewById(R.id.settings_save_footer)
+        btnSettingsTabConnect = findViewById(R.id.btn_settings_tab_connect)
+        btnSettingsTabBike = findViewById(R.id.btn_settings_tab_bike)
+        btnSettingsTabCalibrate = findViewById(R.id.btn_settings_tab_calibrate)
+        btnSettingsTabDisplay = findViewById(R.id.btn_settings_tab_display)
+        btnSettingsTabData = findViewById(R.id.btn_settings_tab_data)
+        settingsSectionConnect = findViewById(R.id.settings_section_connect)
+        settingsSectionBike = findViewById(R.id.settings_section_bike)
+        settingsSectionCalibrate = findViewById(R.id.settings_section_calibrate)
+        settingsSectionDisplay = findViewById(R.id.settings_section_display)
+        settingsSectionData = findViewById(R.id.settings_section_data)
         tachStyleButtonsRow1 = findViewById(R.id.tach_style_buttons_row_1)
         tachStyleButtonsRow2 = findViewById(R.id.tach_style_buttons_row_2)
         tachAccentRow = findViewById(R.id.tach_accent_row)
@@ -1702,6 +1730,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun setupSettingsViews() {
+        setupSettingsTabs()
         switchShiftAlert.isChecked = settings.bikeShiftAlertEnabled
         switchShiftAlert.setOnCheckedChangeListener { _, isChecked ->
             settings.bikeShiftAlertEnabled = isChecked
@@ -3296,6 +3325,45 @@ class BikeDashboardActivity : SurfaceActivity() {
         tvTachStyleDesc.text = style.subtitle
         tachStylePreview.pulseDemo((currentProfile.topRpm * 0.78f).toInt())
         refreshTachStyleButtonStyles()
+    }
+
+    private fun setupSettingsTabs() {
+        btnSettingsTabConnect.setOnClickListener { selectSettingsTab(SettingsTab.CONNECT) }
+        btnSettingsTabBike.setOnClickListener { selectSettingsTab(SettingsTab.BIKE) }
+        btnSettingsTabCalibrate.setOnClickListener { selectSettingsTab(SettingsTab.CALIBRATE) }
+        btnSettingsTabDisplay.setOnClickListener { selectSettingsTab(SettingsTab.DISPLAY) }
+        btnSettingsTabData.setOnClickListener { selectSettingsTab(SettingsTab.DATA) }
+        selectSettingsTab(activeSettingsTab)
+    }
+
+    private fun selectSettingsTab(tab: SettingsTab) {
+        activeSettingsTab = tab
+        settingsSectionConnect.visibility = if (tab == SettingsTab.CONNECT) View.VISIBLE else View.GONE
+        settingsSectionBike.visibility = if (tab == SettingsTab.BIKE) View.VISIBLE else View.GONE
+        settingsSectionCalibrate.visibility = if (tab == SettingsTab.CALIBRATE) View.VISIBLE else View.GONE
+        settingsSectionDisplay.visibility = if (tab == SettingsTab.DISPLAY) View.VISIBLE else View.GONE
+        settingsSectionData.visibility = if (tab == SettingsTab.DATA) View.VISIBLE else View.GONE
+        settingsSaveFooter.visibility =
+            if (tab == SettingsTab.BIKE || tab == SettingsTab.CALIBRATE) View.VISIBLE else View.GONE
+        settingsScrollRoot.scrollTo(0, 0)
+        refreshSettingsTabStyles()
+    }
+
+    private fun refreshSettingsTabStyles() {
+        val map = listOf(
+            btnSettingsTabConnect to SettingsTab.CONNECT,
+            btnSettingsTabBike to SettingsTab.BIKE,
+            btnSettingsTabCalibrate to SettingsTab.CALIBRATE,
+            btnSettingsTabDisplay to SettingsTab.DISPLAY,
+            btnSettingsTabData to SettingsTab.DATA
+        )
+        for ((btn, tab) in map) {
+            val isActive = activeSettingsTab == tab
+            btn.tag = if (isActive) "bg_btn_primary" else "bg_btn_secondary"
+            val bg = if (isActive) themeHelper.btnPrimaryBg(isLightMode) else themeHelper.btnSecondaryBg(isLightMode)
+            btn.background = bg.constantState?.newDrawable()?.mutate() ?: bg
+            btn.setTextColor(if (isActive) themeHelper.btnPrimaryText(isLightMode) else themeHelper.textSecondary(isLightMode))
+        }
     }
 
     private fun refreshTachTargetButtonStyles() {

@@ -1,38 +1,142 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/settings_scroll_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bike_bg"
-    android:fillViewport="true">
+    android:orientation="vertical"
+    android:paddingLeft="8dp"
+    android:paddingTop="6dp"
+    android:paddingRight="8dp"
+    android:paddingBottom="6dp">
 
+    <!-- Pinned Segmented Settings Tab Bar -->
     <LinearLayout
+        android:id="@+id/settings_tab_bar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingLeft="8dp"
-        android:paddingTop="6dp"
-        android:paddingRight="8dp"
-        android:paddingBottom="10dp">
+        android:layout_height="34dp"
+        android:background="@drawable/bike_card_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="3dp">
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/btn_settings_tab_connect"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bike_btn_primary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:letterSpacing="0.06"
+            android:maxLines="1"
+            android:tag="bg_btn_primary"
+            android:text="CONNECT"
+            android:textColor="#000000"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btn_settings_tab_bike"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginLeft="3dp"
+            android:layout_weight="1"
+            android:background="@drawable/bike_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:letterSpacing="0.06"
+            android:maxLines="1"
+            android:tag="bg_btn_secondary"
+            android:text="BIKE"
+            android:textColor="@color/bike_text_secondary"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btn_settings_tab_calibrate"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginLeft="3dp"
+            android:layout_weight="1"
+            android:background="@drawable/bike_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:letterSpacing="0.06"
+            android:maxLines="1"
+            android:tag="bg_btn_secondary"
+            android:text="CALIBRATE"
+            android:textColor="@color/bike_text_secondary"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btn_settings_tab_display"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginLeft="3dp"
+            android:layout_weight="1"
+            android:background="@drawable/bike_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:letterSpacing="0.06"
+            android:maxLines="1"
+            android:tag="bg_btn_secondary"
+            android:text="DISPLAY"
+            android:textColor="@color/bike_text_secondary"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btn_settings_tab_data"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginLeft="3dp"
+            android:layout_weight="1"
+            android:background="@drawable/bike_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:letterSpacing="0.06"
+            android:maxLines="1"
+            android:tag="bg_btn_secondary"
+            android:text="DATA"
+            android:textColor="@color/bike_text_secondary"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Scrollable Active Settings Section -->
+    <ScrollView
+        android:id="@+id/settings_scroll_root"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="1"
+        android:fillViewport="false">
+
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:baselineAligned="false"
-            android:orientation="horizontal">
+            android:paddingBottom="6dp">
 
-        <!-- LEFT COLUMN: OBD-II Connection + Android Auto Controls -->
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginRight="4dp"
-            android:layout_weight="0.95"
-            android:orientation="vertical">
-
-            <!-- OBD-II Card -->
+            <!-- TAB 1: CONNECT (OBD-II + Android Auto side-by-side) -->
             <LinearLayout
+                android:id="@+id/settings_section_connect"
                 android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:orientation="horizontal"
+                android:visibility="visible">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_marginRight="4dp"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bike_card_bg"
                 android:orientation="vertical"
@@ -214,11 +318,11 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Android Auto Card -->
             <LinearLayout
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_marginLeft="4dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
                 android:background="@drawable/bike_card_bg"
                 android:orientation="vertical"
                 android:padding="10dp">
@@ -376,17 +480,16 @@
                         android:textSize="9.5sp" />
                 </LinearLayout>
             </LinearLayout>
-        </LinearLayout>
+            </LinearLayout>
 
-        <!-- RIGHT COLUMN: Vehicle Profile + Speedometer Calibration + Actions -->
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="4dp"
-            android:layout_weight="1.05"
-            android:orientation="vertical">
+            <!-- TAB 2: BIKE (Vehicle Profile) -->
+            <LinearLayout
+                android:id="@+id/settings_section_bike"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
 
-            <!-- Vehicle Profile Card -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -581,12 +684,27 @@
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
+            </LinearLayout>
 
-            <!-- Speedometer Error Calibration Card -->
+            <!-- TAB 3: CALIBRATE (Speedometer + Throttle + Gear Ratios) -->
             <LinearLayout
+                android:id="@+id/settings_section_calibrate"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_marginRight="4dp"
+                android:layout_height="wrap_content"
                 android:background="@drawable/bike_card_bg"
                 android:orientation="vertical"
                 android:padding="10dp">
@@ -801,184 +919,17 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- Save & Reset Action Row -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/btn_profile_save"
-                    android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_marginRight="4dp"
-                    android:layout_weight="1.3"
-                    android:background="@drawable/bike_btn_primary"
-                    android:tag="bg_btn_primary"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:text="@string/bike_settings_save"
-                    android:textColor="#000000"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btn_profile_reset"
-                    android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_marginLeft="4dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bike_btn_secondary"
-                    android:tag="bg_btn_secondary"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:text="@string/bike_settings_reset"
-                    android:textColor="@color/bike_text_secondary"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </LinearLayout>
-        </LinearLayout>
-
-        <!-- Full-Width Card: Advanced Cluster PID Selector -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bike_card_bg"
-            android:orientation="vertical"
-            android:padding="10dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/bike_ic_adv_cluster"
-                    app:tint="@color/bike_text_primary" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="6dp"
-                    android:letterSpacing="0.06"
-                    android:text="@string/bike_settings_adv_pids_title"
-                    android:textColor="@color/bike_text_primary"
-                    android:textSize="9.5sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tv_adv_pids_count"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="8dp"
-                    android:layout_weight="1"
-                    android:fontFeatureSettings="tnum"
-                    android:text="30 / 30 shown"
-                    android:textColor="@color/bike_text_muted"
-                    android:textSize="8.5sp" />
-
-                <TextView
-                    android:id="@+id/btn_adv_pids_all"
-                    android:layout_width="wrap_content"
-                    android:layout_height="24dp"
-                    android:background="@drawable/bike_btn_secondary"
-                    android:tag="bg_btn_secondary"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:paddingLeft="9dp"
-                    android:paddingRight="9dp"
-                    android:text="All"
-                    android:textColor="@color/bike_text_primary"
-                    android:textSize="8.5sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btn_adv_pids_live"
-                    android:layout_width="wrap_content"
-                    android:layout_height="24dp"
-                    android:layout_marginLeft="4dp"
-                    android:background="@drawable/bike_btn_secondary"
-                    android:tag="bg_btn_secondary"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:paddingLeft="9dp"
-                    android:paddingRight="9dp"
-                    android:text="Live Only"
-                    android:textColor="@color/bike_text_secondary"
-                    android:textSize="8.5sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btn_adv_pids_none"
-                    android:layout_width="wrap_content"
-                    android:layout_height="24dp"
-                    android:layout_marginLeft="4dp"
-                    android:background="@drawable/bike_btn_secondary"
-                    android:tag="bg_btn_secondary"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:paddingLeft="9dp"
-                    android:paddingRight="9dp"
-                    android:text="None"
-                    android:textColor="@color/bike_text_muted"
-                    android:textSize="8.5sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:text="@string/bike_settings_adv_pids_hint"
-                android:textColor="@color/bike_text_muted"
-                android:textSize="8.5sp" />
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="6dp"
-                android:layout_marginBottom="4dp"
-                android:background="@color/bike_divider" />
-
-            <LinearLayout
-                android:id="@+id/adv_pid_picker_container"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
-        </LinearLayout>
-
-        <!-- Full-Width Card: Throttle Position Calibration + Ride Data Export (AI) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:baselineAligned="false"
-            android:orientation="horizontal">
-
-            <!-- Throttle Position Calibration -->
             <LinearLayout
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginRight="4dp"
                 android:layout_weight="1"
+                android:layout_marginLeft="4dp"
+                android:layout_height="wrap_content"
                 android:background="@drawable/bike_card_bg"
                 android:orientation="vertical"
                 android:padding="10dp">
 
                 <LinearLayout
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
@@ -1136,135 +1087,8 @@
                     android:textSize="9sp"
                     android:textStyle="bold" />
             </LinearLayout>
-
-            <!-- Ride Data Export (AI) -->
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="4dp"
-                android:layout_weight="1"
-                android:background="@drawable/bike_card_bg"
-                android:orientation="vertical"
-                android:padding="10dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:layout_width="14dp"
-                        android:layout_height="14dp"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/bike_ic_telemetry"
-                        app:tint="@color/bike_text_primary" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginLeft="6dp"
-                        android:layout_weight="1"
-                        android:letterSpacing="0.06"
-                        android:text="@string/bike_settings_export_title"
-                        android:textColor="@color/bike_text_primary"
-                        android:textSize="9.5sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/btn_export_clear"
-                        android:layout_width="wrap_content"
-                        android:layout_height="22dp"
-                        android:background="@drawable/bike_btn_secondary"
-                        android:tag="bg_btn_secondary"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:paddingLeft="8dp"
-                        android:paddingRight="8dp"
-                        android:text="Clear"
-                        android:textColor="@color/bike_text_muted"
-                        android:textSize="8.5sp"
-                        android:textStyle="bold" />
                 </LinearLayout>
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:text="@string/bike_settings_export_hint"
-                    android:textColor="@color/bike_text_muted"
-                    android:textSize="8.5sp" />
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/switch_data_logging"
-                    android:layout_width="match_parent"
-                    android:layout_height="28dp"
-                    android:layout_marginTop="4dp"
-                    android:text="Record Ride Data (1 Hz)"
-                    android:textColor="@color/bike_text_secondary"
-                    android:textSize="9.5sp"
-                    android:thumb="@drawable/bike_switch_thumb"
-                    app:thumbTint="@color/bike_switch_thumb_tint"
-                    app:track="@drawable/bike_switch_track"
-                    app:trackTint="@color/bike_switch_track_tint" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="32dp"
-                    android:layout_marginTop="6dp"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/btn_export_csv"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginRight="3dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bike_btn_primary"
-                        android:tag="bg_btn_primary"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="Export CSV"
-                        android:textColor="#000000"
-                        android:textSize="10sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/btn_export_json"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginLeft="3dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bike_btn_secondary"
-                        android:tag="bg_btn_secondary"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="Export JSON"
-                        android:textColor="@color/bike_text_primary"
-                        android:textSize="10sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                    <TextView
-                    android:id="@+id/tv_export_status"
-                    android:layout_width="match_parent"
-                    android:layout_height="24dp"
-                    android:layout_marginTop="6dp"
-                    android:background="@drawable/bike_pill_bg"
-                    android:fontFeatureSettings="tnum"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:text="0 rows logged"
-                    android:textColor="@color/bike_text_secondary"
-                    android:textSize="9sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Full-width Gear Ratio Calibration Card (Factory Scram 411 + One-Tap Learn G1..G5) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -1348,12 +1172,20 @@
                 android:textSize="9sp"
                 android:textStyle="bold" />
         </LinearLayout>
+            </LinearLayout>
 
-        <!-- Full-width Tachometer Style Picker (independent Cluster / Dashboard / Both + 6 Accent Colors) -->
+            <!-- TAB 4: DISPLAY (Tachometer Style Picker + Smart Features) -->
+            <LinearLayout
+                android:id="@+id/settings_section_display"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="0dp"
             android:background="@drawable/bike_card_bg"
             android:orientation="vertical"
             android:padding="10dp">
@@ -1519,7 +1351,6 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Full-width Smart Features & Maintenance Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -1778,5 +1609,303 @@
                 android:textSize="9sp"
                 android:textStyle="bold" />
         </LinearLayout>
+            </LinearLayout>
+
+            <!-- TAB 5: DATA (Ride Data Export + Advanced Cluster PIDs) -->
+            <LinearLayout
+                android:id="@+id/settings_section_data"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bike_card_bg"
+                android:orientation="vertical"
+                android:padding="10dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/bike_ic_telemetry"
+                        app:tint="@color/bike_text_primary" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="6dp"
+                        android:layout_weight="1"
+                        android:letterSpacing="0.06"
+                        android:text="@string/bike_settings_export_title"
+                        android:textColor="@color/bike_text_primary"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btn_export_clear"
+                        android:layout_width="wrap_content"
+                        android:layout_height="22dp"
+                        android:background="@drawable/bike_btn_secondary"
+                        android:tag="bg_btn_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingLeft="8dp"
+                        android:paddingRight="8dp"
+                        android:text="Clear"
+                        android:textColor="@color/bike_text_muted"
+                        android:textSize="8.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="@string/bike_settings_export_hint"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switch_data_logging"
+                    android:layout_width="match_parent"
+                    android:layout_height="28dp"
+                    android:layout_marginTop="4dp"
+                    android:text="Record Ride Data (1 Hz)"
+                    android:textColor="@color/bike_text_secondary"
+                    android:textSize="9.5sp"
+                    android:thumb="@drawable/bike_switch_thumb"
+                    app:thumbTint="@color/bike_switch_thumb_tint"
+                    app:track="@drawable/bike_switch_track"
+                    app:trackTint="@color/bike_switch_track_tint" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="32dp"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btn_export_csv"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginRight="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bike_btn_primary"
+                        android:tag="bg_btn_primary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="Export CSV"
+                        android:textColor="#000000"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btn_export_json"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginLeft="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bike_btn_secondary"
+                        android:tag="bg_btn_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="Export JSON"
+                        android:textColor="@color/bike_text_primary"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                    <TextView
+                    android:id="@+id/tv_export_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="24dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bike_pill_bg"
+                    android:fontFeatureSettings="tnum"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="0 rows logged"
+                    android:textColor="@color/bike_text_secondary"
+                    android:textSize="9sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bike_card_bg"
+            android:orientation="vertical"
+            android:padding="10dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/bike_ic_adv_cluster"
+                    app:tint="@color/bike_text_primary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="6dp"
+                    android:letterSpacing="0.06"
+                    android:text="@string/bike_settings_adv_pids_title"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_adv_pids_count"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="8dp"
+                    android:layout_weight="1"
+                    android:fontFeatureSettings="tnum"
+                    android:text="30 / 30 shown"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp" />
+
+                <TextView
+                    android:id="@+id/btn_adv_pids_all"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:background="@drawable/bike_btn_secondary"
+                    android:tag="bg_btn_secondary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingLeft="9dp"
+                    android:paddingRight="9dp"
+                    android:text="All"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btn_adv_pids_live"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:layout_marginLeft="4dp"
+                    android:background="@drawable/bike_btn_secondary"
+                    android:tag="bg_btn_secondary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingLeft="9dp"
+                    android:paddingRight="9dp"
+                    android:text="Live Only"
+                    android:textColor="@color/bike_text_secondary"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btn_adv_pids_none"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:layout_marginLeft="4dp"
+                    android:background="@drawable/bike_btn_secondary"
+                    android:tag="bg_btn_secondary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingLeft="9dp"
+                    android:paddingRight="9dp"
+                    android:text="None"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="@string/bike_settings_adv_pids_hint"
+                android:textColor="@color/bike_text_muted"
+                android:textSize="8.5sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="4dp"
+                android:background="@color/bike_divider" />
+
+            <LinearLayout
+                android:id="@+id/adv_pid_picker_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+    </ScrollView>
+
+    <!-- Pinned Save & Reset Footer (visible on BIKE & CALIBRATE tabs) -->
+    <LinearLayout
+        android:id="@+id/settings_save_footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="0dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btn_profile_save"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginRight="4dp"
+                    android:layout_weight="1.3"
+                    android:background="@drawable/bike_btn_primary"
+                    android:tag="bg_btn_primary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/bike_settings_save"
+                    android:textColor="#000000"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btn_profile_reset"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginLeft="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bike_btn_secondary"
+                    android:tag="bg_btn_secondary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/bike_settings_reset"
+                    android:textColor="@color/bike_text_secondary"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
     </LinearLayout>
-</ScrollView>
+</LinearLayout>
