@@ -572,10 +572,12 @@ class BikeTelemetryRepository(
         val preservedAvgKmL = synchronized(stateLock) {
             tripDistanceKm = 0f
             lastFlushedTrip1Km = 0f
-            settings.bikeTrip1Km = 0f
             tripFuelUsedL = 0f
             lastFlushedTripFuelL = 0f
-            settings.bikeTripFuelUsedL = 0f
+            if (!demoSessionActive) {
+                settings.bikeTrip1Km = 0f
+                settings.bikeTripFuelUsedL = 0f
+            }
             maxRpm = 0
             maxSpeedKmh = 0
             peakTempC = 0
@@ -618,8 +620,10 @@ class BikeTelemetryRepository(
             lastFlushedAvgFuelUsedL = 0f
             lastFlushedAvgFuelKmL = 0f
             lastFlushedFuelEmaKmL = 0f
-            settings.bikeAvgFuelKmL = 0f
-            settings.bikeFuelEmaKmL = 0f
+            if (!demoSessionActive) {
+                settings.bikeAvgFuelKmL = 0f
+                settings.bikeFuelEmaKmL = 0f
+            }
             persistDistancesLocked(nowMs(), force = true)
             _profile.value.baselineKmL to tripDistanceKm
         }
@@ -640,7 +644,9 @@ class BikeTelemetryRepository(
             tripFuelUsedL = 0f
             lastFlushedTripFuelL = 0f
             rideStartFuelL = 0f
-            settings.bikeTripFuelUsedL = 0f
+            if (!demoSessionActive) {
+                settings.bikeTripFuelUsedL = 0f
+            }
             persistDistancesLocked(now, force = true)
         }
         _telemetry.value = _telemetry.value.copy(tripFuelUsedL = 0f)
@@ -651,7 +657,9 @@ class BikeTelemetryRepository(
         val odoSnapshot = synchronized(stateLock) {
             trip2DistanceKm = 0f
             lastFlushedTrip2Km = 0f
-            settings.bikeTrip2Km = 0f
+            if (!demoSessionActive) {
+                settings.bikeTrip2Km = 0f
+            }
             persistDistancesLocked(nowMs(), force = true)
             odometerKm
         }

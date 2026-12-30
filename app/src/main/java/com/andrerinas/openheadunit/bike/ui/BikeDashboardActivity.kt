@@ -359,6 +359,8 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private var selectedTachTarget: TachTarget = TachTarget.BOTH
+    private var lastNegotiatedVideoW: Int = 0
+    private var lastNegotiatedVideoH: Int = 0
     private enum class SettingsTab { CONNECT, BIKE, CALIBRATE, DISPLAY, DATA }
     private var activeSettingsTab: SettingsTab = SettingsTab.CONNECT
     private lateinit var settingsScrollRoot: ScrollView
@@ -4241,7 +4243,11 @@ class BikeDashboardActivity : SurfaceActivity() {
             }
         }
 
-        if (state.negotiatedWidth > 0 && state.negotiatedHeight > 0) {
+        if (state.negotiatedWidth > 0 && state.negotiatedHeight > 0 &&
+            (state.negotiatedWidth != lastNegotiatedVideoW || state.negotiatedHeight != lastNegotiatedVideoH)
+        ) {
+            lastNegotiatedVideoW = state.negotiatedWidth
+            lastNegotiatedVideoH = state.negotiatedHeight
             projectionController.setVideoDimensions(state.negotiatedWidth, state.negotiatedHeight)
         }
 
