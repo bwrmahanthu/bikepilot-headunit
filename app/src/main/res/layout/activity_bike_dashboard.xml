@@ -164,6 +164,30 @@
                     android:src="@drawable/bike_ic_navigation"
                     app:tint="@color/bike_redline" />
             </FrameLayout>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="11dp"
+                android:layout_marginLeft="3dp"
+                android:layout_marginRight="3dp"
+                android:background="@color/bike_divider" />
+
+            <FrameLayout
+                android:id="@+id/side_btn_joy_status"
+                android:layout_width="22dp"
+                android:layout_height="match_parent"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/iv_side_joy_status"
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="ESP32 Joystick"
+                    android:src="@drawable/bike_ic_joystick"
+                    app:tint="@color/bike_redline" />
+            </FrameLayout>
         </LinearLayout>
 
         <LinearLayout

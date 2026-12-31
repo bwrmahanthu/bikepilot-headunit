@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.hardware.input.InputManager
+import android.view.InputDevice
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
@@ -165,6 +167,14 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var bikeSideStatusRail: View
     private lateinit var ivSideObdStatus: ImageView
     private lateinit var ivSideAaStatus: ImageView
+    private lateinit var ivSideJoyStatus: ImageView
+    private var inputManager: InputManager? = null
+    private var lastJoyIconColor: Int = 0
+    private val inputDeviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = updateJoystickStatusIcon()
+        override fun onInputDeviceRemoved(deviceId: Int) = updateJoystickStatusIcon()
+        override fun onInputDeviceChanged(deviceId: Int) = updateJoystickStatusIcon()
+    }
     private lateinit var tvTopBattery: TextView
 
     // Content & persistent AA host
@@ -748,6 +758,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         AapService.embeddedProjectionHostActive = true
         projectionController.onResume()
         refreshObdDeviceSummary()
+        updateJoystickStatusIcon()
     }
 
     override fun onStop() {
@@ -764,6 +775,10 @@ class BikeDashboardActivity : SurfaceActivity() {
         clockHandler.removeCallbacks(volUpReconnectRunnable)
         clockHandler.removeCallbacks(joyMiddleToggleRunnable)
         clockHandler.removeCallbacks(hideJoyPillRunnable)
+        try {
+            inputManager?.unregisterInputDeviceListener(inputDeviceListener)
+        } catch (_: Throwable) {
+        }
         try {
             unregisterReceiver(batteryReceiver)
         } catch (_: Throwable) {
@@ -1006,6 +1021,8 @@ class BikeDashboardActivity : SurfaceActivity() {
         lastBattColor = 0
         lastScoreColor = 0
         lastObdIconColor = 0
+        lastJoyIconColor = 0
+        updateJoystickStatusIcon()
         lastWarmupColor = 0
         lastWarmupVis = -1
         lastAlertLevel = ShiftAlertLevel.NONE
@@ -1195,6 +1212,13 @@ class BikeDashboardActivity : SurfaceActivity() {
         bikeSideStatusRail = findViewById(R.id.bike_side_status_rail)
         ivSideObdStatus = findViewById(R.id.iv_side_obd_status)
         ivSideAaStatus = findViewById(R.id.iv_side_aa_status)
+        ivSideJoyStatus = findViewById(R.id.iv_side_joy_status)
+        findViewById<View>(R.id.side_btn_joy_status).setOnClickListener {
+            applyTab(Tab.SETTINGS)
+            selectSettingsTab(SettingsTab.CONNECT)
+        }
+        inputManager = getSystemService(Context.INPUT_SERVICE) as? InputManager
+        inputManager?.registerInputDeviceListener(inputDeviceListener, clockHandler)
         tvTopBattery = findViewById(R.id.tv_top_battery)
 
         bikeContentArea = findViewById(R.id.bike_content_area)
@@ -3514,6 +3538,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         switchJoystickEnabled.isChecked = settings.bikeJoystickEnabled
         switchJoystickEnabled.setOnCheckedChangeListener { _, isChecked ->
             settings.bikeJoystickEnabled = isChecked
+            updateJoystickStatusIcon()
             if (isChecked) {
                 showJoyModePill(if (joystickUiMode) "JOY: UI" else "JOY: MEDIA")
             } else {
@@ -3521,6 +3546,7 @@ class BikeDashboardActivity : SurfaceActivity() {
                 tvTopJoyPill.visibility = View.GONE
             }
         }
+        updateJoystickStatusIcon()
         switchJoystickVolAa.isChecked = settings.bikeJoystickVolumeToAa
         switchJoystickVolAa.setOnCheckedChangeListener { _, isChecked ->
             settings.bikeJoystickVolumeToAa = isChecked
@@ -3538,6 +3564,37 @@ class BikeDashboardActivity : SurfaceActivity() {
             if (settings.bikeJoystickEnabled) showJoyModePill("JOY: UI")
         }
         refreshJoystickModeButtonStyles()
+    }
+
+    private fun isExternalJoystickConnected(): Boolean {
+        val ids = InputDevice.getDeviceIds()
+        for (id in ids) {
+            val dev = InputDevice.getDevice(id) ?: continue
+            if (dev.isVirtual) continue
+            val isExt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) dev.isExternal else dev.id > 0
+            if (!isExt) continue
+            val src = dev.sources
+            val isController = (src and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD ||
+                (src and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD ||
+                (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
+                (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+            if (isController) return true
+        }
+        return false
+    }
+
+    private fun updateJoystickStatusIcon() {
+        if (!::ivSideJoyStatus.isInitialized) return
+        val connected = isExternalJoystickConnected()
+        val color = when {
+            connected && settings.bikeJoystickEnabled -> themeHelper.green(isLightMode)
+            connected -> themeHelper.amber(isLightMode)
+            else -> themeHelper.red(isLightMode)
+        }
+        if (color != lastJoyIconColor) {
+            lastJoyIconColor = color
+            ImageViewCompat.setImageTintList(ivSideJoyStatus, ColorStateList.valueOf(color))
+        }
     }
 
     private fun refreshJoystickModeButtonStyles() {
