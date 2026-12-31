@@ -124,14 +124,19 @@
             android:layout_height="wrap_content"
             android:paddingBottom="6dp">
 
-            <!-- TAB 1: CONNECT (OBD-II + Android Auto side-by-side) -->
+            <!-- TAB 1: CONNECT (OBD-II + Android Auto side-by-side + Joystick Controller) -->
             <LinearLayout
                 android:id="@+id/settings_section_connect"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:baselineAligned="false"
-                android:orientation="horizontal"
+                android:orientation="vertical"
                 android:visibility="visible">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -478,6 +483,177 @@
                         android:text="@string/bike_aa_legacy_view"
                         android:textColor="@color/bike_text_muted"
                         android:textSize="9.5sp" />
+                </LinearLayout>
+            </LinearLayout>
+            </LinearLayout>
+
+            <!-- ESP32 / External Bluetooth Joystick Controller -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bike_card_bg"
+                android:orientation="vertical"
+                android:padding="10dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:letterSpacing="0.06"
+                        android:text="JOYSTICK CONTROLLER (ESP32 / BT HID)"
+                        android:textColor="@color/bike_text_primary"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Hold Middle 0.8s: UI ↔ MEDIA"
+                        android:textColor="@color/bike_text_muted"
+                        android:textSize="8.5sp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="6dp"
+                    android:background="@color/bike_divider" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Enable Joystick Routing"
+                            android:textColor="@color/bike_text_secondary"
+                            android:textSize="10sp" />
+
+                        <androidx.appcompat.widget.SwitchCompat
+                            android:id="@+id/switch_joystick_enabled"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:thumb="@drawable/bike_switch_thumb"
+                            app:showText="false"
+                            app:switchMinWidth="34dp"
+                            app:thumbTint="@null"
+                            app:track="@drawable/bike_switch_track"
+                            app:trackTint="@null" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="14dp"
+                        android:layout_weight="1"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Forward Volume to Phone AA"
+                            android:textColor="@color/bike_text_secondary"
+                            android:textSize="10sp" />
+
+                        <androidx.appcompat.widget.SwitchCompat
+                            android:id="@+id/switch_joystick_vol_aa"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:thumb="@drawable/bike_switch_thumb"
+                            app:showText="false"
+                            app:switchMinWidth="34dp"
+                            app:thumbTint="@null"
+                            app:track="@drawable/bike_switch_track"
+                            app:trackTint="@null" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="28dp"
+                    android:layout_marginTop="7dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginRight="8dp"
+                        android:text="Default Mode"
+                        android:textColor="@color/bike_text_muted"
+                        android:textSize="9.5sp" />
+
+                    <TextView
+                        android:id="@+id/btn_joy_default_media"
+                        android:layout_width="72dp"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bike_btn_primary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:tag="bg_btn_primary"
+                        android:text="MEDIA"
+                        android:textColor="#000000"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btn_joy_default_ui"
+                        android:layout_width="72dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginLeft="4dp"
+                        android:background="@drawable/bike_btn_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:tag="bg_btn_secondary"
+                        android:text="UI"
+                        android:textColor="@color/bike_text_secondary"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_joy_last_key"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginLeft="10dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bike_pill_bg"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:paddingLeft="8dp"
+                        android:paddingRight="8dp"
+                        android:tag="bg_pill"
+                        android:text="Last key: Press any joystick button"
+                        android:textColor="@color/bike_text_muted"
+                        android:textSize="8.5sp" />
                 </LinearLayout>
             </LinearLayout>
             </LinearLayout>

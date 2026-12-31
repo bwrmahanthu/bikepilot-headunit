@@ -3767,6 +3767,21 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean("bike-cluster-eco-bar-enabled", true)
         set(value) { prefs.edit().putBoolean("bike-cluster-eco-bar-enabled", value).apply() }
 
+    /** Routes an external Bluetooth/ESP32 HID joystick between BikePilot UI and AA media controls. */
+    var bikeJoystickEnabled: Boolean
+        get() = prefs.getBoolean("bike-joystick-enabled", false)
+        set(value) { prefs.edit().putBoolean("bike-joystick-enabled", value).apply() }
+
+    /** Default mode on launch for the external joystick: "MEDIA" or "UI". */
+    var bikeJoystickDefaultMode: String
+        get() = prefs.getString("bike-joystick-default-mode", "MEDIA") ?: "MEDIA"
+        set(value) { prefs.edit().putString("bike-joystick-default-mode", value).apply() }
+
+    /** When true, joystick volume Up/Down is forwarded to the primary phone over Android Auto. */
+    var bikeJoystickVolumeToAa: Boolean
+        get() = prefs.getBoolean("bike-joystick-volume-to-aa", true)
+        set(value) { prefs.edit().putBoolean("bike-joystick-volume-to-aa", value).apply() }
+
     /** Lowest valid battery voltage observed during the last detected engine cranking event. */
     var bikeLastCrankMinVolt: Float
         get() = prefs.getFloat("bike-last-crank-min-volt", 0f)
