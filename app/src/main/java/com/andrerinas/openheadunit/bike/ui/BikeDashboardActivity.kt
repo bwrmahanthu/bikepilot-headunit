@@ -123,17 +123,28 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
     private var volUpLongPressFired: Boolean = false
     private var joystickUiMode: Boolean = false
-    private var joyMiddleLongPressFired: Boolean = false
-    private val hideJoyPillRunnable = Runnable {
-        if (::tvTopJoyPill.isInitialized) {
-            tvTopJoyPill.visibility = View.GONE
+    private var joyPrevLongPressFired: Boolean = false
+    private val hideJoyPopupRunnable = Runnable {
+        if (::joyModePopup.isInitialized) {
+            joyModePopup.animate().cancel()
+            joyModePopup.animate()
+                .alpha(0f)
+                .scaleX(0.95f)
+                .scaleY(0.95f)
+                .setDuration(220L)
+                .withEndAction {
+                    if (::joyModePopup.isInitialized) {
+                        joyModePopup.visibility = View.GONE
+                    }
+                }
+                .start()
         }
     }
-    private val joyMiddleToggleRunnable = Runnable {
-        joyMiddleLongPressFired = true
+    private val joyPrevToggleRunnable = Runnable {
+        joyPrevLongPressFired = true
         bikeRoot.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         joystickUiMode = !joystickUiMode
-        showJoyModePill(if (joystickUiMode) "JOY: UI" else "JOY: MEDIA")
+        showJoyModePopup(joystickUiMode)
     }
     private val volUpReconnectRunnable = Runnable {
         volUpLongPressFired = true
@@ -394,7 +405,10 @@ class BikeDashboardActivity : SurfaceActivity() {
     private lateinit var btnSettingsTabDisplay: TextView
     private lateinit var btnSettingsTabData: TextView
     private lateinit var settingsSectionConnect: View
-    private lateinit var tvTopJoyPill: TextView
+    private lateinit var joyModePopup: View
+    private lateinit var ivJoyPopupIcon: ImageView
+    private lateinit var tvJoyPopupTitle: TextView
+    private lateinit var tvJoyPopupSub: TextView
     private lateinit var switchJoystickEnabled: SwitchCompat
     private lateinit var switchJoystickVolAa: SwitchCompat
     private lateinit var btnJoyDefaultMedia: TextView
@@ -773,8 +787,8 @@ class BikeDashboardActivity : SurfaceActivity() {
         clockHandler.removeCallbacks(clockRunnable)
         clockHandler.removeCallbacks(volDownToggleRunnable)
         clockHandler.removeCallbacks(volUpReconnectRunnable)
-        clockHandler.removeCallbacks(joyMiddleToggleRunnable)
-        clockHandler.removeCallbacks(hideJoyPillRunnable)
+        clockHandler.removeCallbacks(joyPrevToggleRunnable)
+        clockHandler.removeCallbacks(hideJoyPopupRunnable)
         try {
             inputManager?.unregisterInputDeviceListener(inputDeviceListener)
         } catch (_: Throwable) {
@@ -804,12 +818,26 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
     }
 
-    private fun showJoyModePill(label: String) {
-        if (!::tvTopJoyPill.isInitialized) return
-        tvTopJoyPill.text = label
-        tvTopJoyPill.visibility = View.VISIBLE
-        clockHandler.removeCallbacks(hideJoyPillRunnable)
-        clockHandler.postDelayed(hideJoyPillRunnable, 2_500L)
+    private fun showJoyModePopup(isUiMode: Boolean) {
+        if (!::joyModePopup.isInitialized) return
+        tvJoyPopupTitle.text = if (isUiMode) "UI MODE" else "MEDIA MODE"
+        tvJoyPopupSub.text = if (isUiMode) "Tabs · Scroll · Nav" else "Vol · Tracks · Play"
+        val tint = if (isUiMode) themeHelper.amber(isLightMode) else themeHelper.green(isLightMode)
+        ImageViewCompat.setImageTintList(ivJoyPopupIcon, ColorStateList.valueOf(tint))
+        joyModePopup.animate().cancel()
+        joyModePopup.visibility = View.VISIBLE
+        joyModePopup.bringToFront()
+        joyModePopup.scaleX = 0.94f
+        joyModePopup.scaleY = 0.94f
+        joyModePopup.alpha = 0f
+        joyModePopup.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(140L)
+            .start()
+        clockHandler.removeCallbacks(hideJoyPopupRunnable)
+        clockHandler.postDelayed(hideJoyPopupRunnable, 1_600L)
     }
 
     private fun handleJoystickContextAction() {
@@ -859,31 +887,47 @@ class BikeDashboardActivity : SurfaceActivity() {
 
             if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    joyMiddleLongPressFired = false
-                    clockHandler.removeCallbacks(joyMiddleToggleRunnable)
-                    clockHandler.postDelayed(joyMiddleToggleRunnable, 800L)
+                    if (joystickUiMode) {
+                        handleJoystickContextAction()
+                    } else {
+                        AapService.sendMediaKey(this, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                    }
+                }
+                return true
+            }
+
+            if (code == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
+                com.andrerinas.openheadunit.utils.AppLog.i(
+                    "BikeJoy: PREV action=${event.action} repeat=${event.repeatCount} " +
+                        "dur=${event.eventTime - event.downTime}ms dev=${event.device?.name}"
+                )
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    joyPrevLongPressFired = false
+                    clockHandler.removeCallbacks(joyPrevToggleRunnable)
+                    clockHandler.postDelayed(joyPrevToggleRunnable, 3_000L)
                 } else if (event.action == KeyEvent.ACTION_UP) {
-                    clockHandler.removeCallbacks(joyMiddleToggleRunnable)
-                    if (!joyMiddleLongPressFired) {
+                    clockHandler.removeCallbacks(joyPrevToggleRunnable)
+                    if (!joyPrevLongPressFired) {
                         if (joystickUiMode) {
-                            handleJoystickContextAction()
+                            val tabs = Tab.entries
+                            val currentIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
+                            applyTab(tabs[(currentIdx - 1 + tabs.size) % tabs.size])
                         } else {
-                            AapService.sendMediaKey(this, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                            AapService.sendMediaKey(this, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
                         }
                     }
                 }
                 return true
             }
 
-            if (code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
+            if (code == KeyEvent.KEYCODE_MEDIA_NEXT) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                     if (joystickUiMode) {
                         val tabs = Tab.entries
                         val currentIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
-                        val delta = if (code == KeyEvent.KEYCODE_MEDIA_NEXT) 1 else -1
-                        applyTab(tabs[(currentIdx + delta + tabs.size) % tabs.size])
+                        applyTab(tabs[(currentIdx + 1) % tabs.size])
                     } else {
-                        AapService.sendMediaKey(this, code)
+                        AapService.sendMediaKey(this, KeyEvent.KEYCODE_MEDIA_NEXT)
                     }
                 }
                 return true
@@ -1406,7 +1450,10 @@ class BikeDashboardActivity : SurfaceActivity() {
         btnSettingsTabDisplay = findViewById(R.id.btn_settings_tab_display)
         btnSettingsTabData = findViewById(R.id.btn_settings_tab_data)
         settingsSectionConnect = findViewById(R.id.settings_section_connect)
-        tvTopJoyPill = findViewById(R.id.tv_top_joy_pill)
+        joyModePopup = findViewById(R.id.joy_mode_popup)
+        ivJoyPopupIcon = findViewById(R.id.iv_joy_popup_icon)
+        tvJoyPopupTitle = findViewById(R.id.tv_joy_popup_title)
+        tvJoyPopupSub = findViewById(R.id.tv_joy_popup_sub)
         switchJoystickEnabled = findViewById(R.id.switch_joystick_enabled)
         switchJoystickVolAa = findViewById(R.id.switch_joystick_vol_aa)
         btnJoyDefaultMedia = findViewById(R.id.btn_joy_default_media)
@@ -3540,10 +3587,11 @@ class BikeDashboardActivity : SurfaceActivity() {
             settings.bikeJoystickEnabled = isChecked
             updateJoystickStatusIcon()
             if (isChecked) {
-                showJoyModePill(if (joystickUiMode) "JOY: UI" else "JOY: MEDIA")
+                showJoyModePopup(joystickUiMode)
             } else {
-                clockHandler.removeCallbacks(hideJoyPillRunnable)
-                tvTopJoyPill.visibility = View.GONE
+                clockHandler.removeCallbacks(hideJoyPopupRunnable)
+                joyModePopup.animate().cancel()
+                joyModePopup.visibility = View.GONE
             }
         }
         updateJoystickStatusIcon()
@@ -3555,13 +3603,13 @@ class BikeDashboardActivity : SurfaceActivity() {
             settings.bikeJoystickDefaultMode = "MEDIA"
             joystickUiMode = false
             refreshJoystickModeButtonStyles()
-            if (settings.bikeJoystickEnabled) showJoyModePill("JOY: MEDIA")
+            if (settings.bikeJoystickEnabled) showJoyModePopup(false)
         }
         btnJoyDefaultUi.setOnClickListener {
             settings.bikeJoystickDefaultMode = "UI"
             joystickUiMode = true
             refreshJoystickModeButtonStyles()
-            if (settings.bikeJoystickEnabled) showJoyModePill("JOY: UI")
+            if (settings.bikeJoystickEnabled) showJoyModePopup(true)
         }
         refreshJoystickModeButtonStyles()
     }

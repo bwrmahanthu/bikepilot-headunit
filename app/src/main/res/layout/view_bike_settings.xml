@@ -515,7 +515,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Hold Middle 0.8s: UI ↔ MEDIA"
+                        android:text="Hold Prev 3s: UI ↔ MEDIA"
                         android:textColor="@color/bike_text_muted"
                         android:textSize="8.5sp" />
                 </LinearLayout>

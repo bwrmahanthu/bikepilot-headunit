@@ -76,24 +76,6 @@
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <!-- Compact Joystick Mode Pill (briefly shown when toggling UI / MEDIA) -->
-        <TextView
-            android:id="@+id/tv_top_joy_pill"
-            android:layout_width="wrap_content"
-            android:layout_height="20dp"
-            android:layout_marginRight="6dp"
-            android:background="@drawable/bike_pill_bg"
-            android:tag="bg_pill"
-            android:gravity="center"
-            android:maxLines="1"
-            android:paddingLeft="7dp"
-            android:paddingRight="7dp"
-            android:text="JOY: MEDIA"
-            android:textColor="@color/bike_text_primary"
-            android:textSize="9sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
         <!-- Compact Warm-Up Readiness Pill (shown only when engine is running) -->
         <TextView
             android:id="@+id/tv_top_warmup_pill"
@@ -566,6 +548,61 @@
                 android:clickable="false"
                 android:focusable="false" />
         </FrameLayout>
+
+        <!-- Minimal floating Joystick Mode popup (matches Dark/Light theme) -->
+        <LinearLayout
+            android:id="@+id/joy_mode_popup"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="16dp"
+            android:alpha="0"
+            android:background="@drawable/bike_card_bg"
+            android:clickable="false"
+            android:focusable="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="14dp"
+            android:paddingTop="8dp"
+            android:paddingRight="16dp"
+            android:paddingBottom="8dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/iv_joy_popup_icon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/bike_ic_joystick"
+                app:tint="@color/bike_connected_green" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="10dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tv_joy_popup_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.08"
+                    android:maxLines="1"
+                    android:text="MEDIA MODE"
+                    android:textColor="@color/bike_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_joy_popup_sub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="Vol · Tracks · Play"
+                    android:textColor="@color/bike_text_muted"
+                    android:textSize="8.5sp" />
+            </LinearLayout>
+        </LinearLayout>
     </FrameLayout>
 
     <View
