@@ -1064,7 +1064,7 @@ class BikeDashboardActivity : SurfaceActivity() {
                     executeJoystickAction(binding.short, code, longPress = false)
                 }
             }
-            KeyEvent.ACTION_CANCEL -> {
+            else -> {
                 joyCustomRunnables.remove(code)?.let { clockHandler.removeCallbacks(it) }
                 joyCustomLongFired.remove(code)
             }

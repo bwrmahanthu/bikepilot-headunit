@@ -140,7 +140,7 @@ class JoystickButtonsFragment : Fragment(), SettingsActivity.KeyListener {
                         actionLabel(binding.short),
                         actionLabel(binding.long)
                     ),
-                    onClick = { showEditorDialog(keyCode) }
+                    onClick = { openEditorDialog(keyCode) }
                 )
             }
         }
