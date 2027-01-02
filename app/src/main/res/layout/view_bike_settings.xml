@@ -645,13 +645,15 @@
                         android:layout_marginLeft="10dp"
                         android:layout_weight="1"
                         android:background="@drawable/bike_pill_bg"
+                        android:clickable="true"
                         android:ellipsize="end"
+                        android:focusable="true"
                         android:gravity="center"
                         android:maxLines="1"
                         android:paddingLeft="8dp"
                         android:paddingRight="8dp"
                         android:tag="bg_pill"
-                        android:text="Last key: Press any joystick button"
+                        android:text="Auto-detect (tap to learn joystick)"
                         android:textColor="@color/bike_text_muted"
                         android:textSize="8.5sp" />
                 </LinearLayout>

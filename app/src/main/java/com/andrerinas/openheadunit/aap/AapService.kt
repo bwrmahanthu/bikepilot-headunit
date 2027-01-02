@@ -5211,15 +5211,25 @@ class AapService : Service() {
             }
         }
 
-        fun sendMediaKey(context: Context, keyCode: Int): Boolean {
+        fun sendMediaKey(context: Context, keyCode: Int, forceToAa: Boolean = false): Boolean {
             val comm = safeCommManager(context) ?: return false
             if (comm.connectionState.value !is CommManager.ConnectionState.TransportStarted) {
                 return false
             }
             val now = SystemClock.elapsedRealtime()
             return try {
-                val down = comm.sendKey(keyCode, true, now, "bike-media")
-                val up = comm.sendKey(keyCode, false, now, "bike-media")
+                // forceToAa bypasses the head unit's local-volume policy for the joystick's
+                // explicit "Forward Volume to Phone AA" routing.
+                val down = if (forceToAa) {
+                    comm.sendLogicalKey(keyCode, true, now, "bike-media")
+                } else {
+                    comm.sendKey(keyCode, true, now, "bike-media")
+                }
+                val up = if (forceToAa) {
+                    comm.sendLogicalKey(keyCode, false, now, "bike-media")
+                } else {
+                    comm.sendKey(keyCode, false, now, "bike-media")
+                }
                 down && up
             } catch (_: Throwable) {
                 false

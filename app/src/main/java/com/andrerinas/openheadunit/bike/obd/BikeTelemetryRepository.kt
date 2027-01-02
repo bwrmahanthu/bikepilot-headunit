@@ -92,6 +92,42 @@ class BikeTelemetryRepository(
     private var demoRideScore = 10.0f
     private var demoPrevScoreSpeedKmh = 0f
     private var demoSessionActive = false
+
+    /**
+     * Real persisted/session stats saved while Demo Mode is active. Demo Mode lets the reset/edit
+     * actions run against the in-memory counters (so they behave normally in the simulator), but
+     * those actions must never leak into the rider's real Trip/Fuel/AVG/odometer data on exit.
+     */
+    private data class DemoRealStatsSnapshot(
+        val odometerKm: Float,
+        val tripDistanceKm: Float,
+        val trip2DistanceKm: Float,
+        val tripFuelUsedL: Float,
+        val avgFuelDistanceKm: Float,
+        val avgFuelUsedL: Float,
+        val avgFuelKmL: Float,
+        val fuelEmaKmL: Float,
+        val legacyAvgFallbackKmL: Float,
+        val lastFlushedOdometerKm: Float,
+        val lastFlushedTrip1Km: Float,
+        val lastFlushedTrip2Km: Float,
+        val lastFlushedTripFuelL: Float,
+        val lastFlushedAvgFuelKmL: Float,
+        val lastFlushedFuelEmaKmL: Float,
+        val lastFlushedAvgFuelDistanceKm: Float,
+        val lastFlushedAvgFuelUsedL: Float,
+        val lastDistanceFlushMs: Long,
+        val maxRpm: Int,
+        val maxSpeedKmh: Int,
+        val peakTempC: Int,
+        val sessionStartMs: Long,
+        val rideStartMs: Long,
+        val rideStartDistKm: Float,
+        val rideStartFuelL: Float,
+        val rideSavedForSession: Boolean
+    )
+
+    private var demoRealStatsSnapshot: DemoRealStatsSnapshot? = null
     private val crankDipTracker = CrankDipTracker(
         initialMinVolt = settings.bikeLastCrankMinVolt,
         initialTimeMs = settings.bikeLastCrankTimeMs
@@ -214,6 +250,102 @@ class BikeTelemetryRepository(
         bluetoothSource.secondaryPidFilter = { pid -> pid.uppercase(java.util.Locale.US) in wantedHex }
     }
 
+    private fun enterDemoLocked() {
+        if (demoSessionActive) return
+        demoRealStatsSnapshot = DemoRealStatsSnapshot(
+            odometerKm = odometerKm,
+            tripDistanceKm = tripDistanceKm,
+            trip2DistanceKm = trip2DistanceKm,
+            tripFuelUsedL = tripFuelUsedL,
+            avgFuelDistanceKm = avgFuelDistanceKm,
+            avgFuelUsedL = avgFuelUsedL,
+            avgFuelKmL = avgFuelKmL,
+            fuelEmaKmL = fuelEmaKmL,
+            legacyAvgFallbackKmL = legacyAvgFallbackKmL,
+            lastFlushedOdometerKm = lastFlushedOdometerKm,
+            lastFlushedTrip1Km = lastFlushedTrip1Km,
+            lastFlushedTrip2Km = lastFlushedTrip2Km,
+            lastFlushedTripFuelL = lastFlushedTripFuelL,
+            lastFlushedAvgFuelKmL = lastFlushedAvgFuelKmL,
+            lastFlushedFuelEmaKmL = lastFlushedFuelEmaKmL,
+            lastFlushedAvgFuelDistanceKm = lastFlushedAvgFuelDistanceKm,
+            lastFlushedAvgFuelUsedL = lastFlushedAvgFuelUsedL,
+            lastDistanceFlushMs = lastDistanceFlushMs,
+            maxRpm = maxRpm,
+            maxSpeedKmh = maxSpeedKmh,
+            peakTempC = peakTempC,
+            sessionStartMs = sessionStartMs,
+            rideStartMs = rideStartMs,
+            rideStartDistKm = rideStartDistKm,
+            rideStartFuelL = rideStartFuelL,
+            rideSavedForSession = rideSavedForSession
+        )
+        demoSessionActive = true
+    }
+
+    /** Leaves Demo Mode and restores the real stats snapshot, if one was taken. */
+    private fun exitDemoLocked(): Boolean {
+        if (!demoSessionActive) return false
+        demoSessionActive = false
+        val snap = demoRealStatsSnapshot
+        demoRealStatsSnapshot = null
+        if (snap != null) {
+            odometerKm = snap.odometerKm
+            tripDistanceKm = snap.tripDistanceKm
+            trip2DistanceKm = snap.trip2DistanceKm
+            tripFuelUsedL = snap.tripFuelUsedL
+            avgFuelDistanceKm = snap.avgFuelDistanceKm
+            avgFuelUsedL = snap.avgFuelUsedL
+            avgFuelKmL = snap.avgFuelKmL
+            fuelEmaKmL = snap.fuelEmaKmL
+            legacyAvgFallbackKmL = snap.legacyAvgFallbackKmL
+            lastFlushedOdometerKm = snap.lastFlushedOdometerKm
+            lastFlushedTrip1Km = snap.lastFlushedTrip1Km
+            lastFlushedTrip2Km = snap.lastFlushedTrip2Km
+            lastFlushedTripFuelL = snap.lastFlushedTripFuelL
+            lastFlushedAvgFuelKmL = snap.lastFlushedAvgFuelKmL
+            lastFlushedFuelEmaKmL = snap.lastFlushedFuelEmaKmL
+            lastFlushedAvgFuelDistanceKm = snap.lastFlushedAvgFuelDistanceKm
+            lastFlushedAvgFuelUsedL = snap.lastFlushedAvgFuelUsedL
+            lastDistanceFlushMs = snap.lastDistanceFlushMs
+            maxRpm = snap.maxRpm
+            maxSpeedKmh = snap.maxSpeedKmh
+            peakTempC = snap.peakTempC
+            sessionStartMs = snap.sessionStartMs
+            rideStartMs = snap.rideStartMs
+            rideStartDistKm = snap.rideStartDistKm
+            rideStartFuelL = snap.rideStartFuelL
+            rideSavedForSession = snap.rideSavedForSession
+        }
+        return true
+    }
+
+    /** Publishes restored real stats to the UI after leaving Demo Mode. */
+    private fun restoreRealStatsToTelemetry() {
+        val cur = _telemetry.value
+        val avg = avgFuelKmL
+        _telemetry.value = cur.copy(
+            tripDistanceKm = tripDistanceKm,
+            trip2DistanceKm = trip2DistanceKm,
+            tripFuelUsedL = tripFuelUsedL,
+            odometerKm = odometerKm,
+            avgFuelKmL = avg,
+            maxRpm = maxRpm,
+            maxSpeedKmh = maxSpeedKmh,
+            peakTempC = peakTempC,
+            rideScore = rideScore,
+            elevGainM = elevationTracker.gainMeters,
+            slopePct = elevationTracker.slopePct,
+            fuelTrimStatus = fuelTrimTracker.status,
+            fuelTrimSummary = fuelTrimTracker.summary,
+            estimatedRangeKm = BikeCalculations.estimateRangeKm(
+                if (avg > 0f) avg else _profile.value.baselineKmL,
+                _profile.value.tankCapacityL,
+                tripDistanceKm
+            )
+        )
+    }
+
     // Track last known raw PID entries by key so alternating ELM327 polls don't erase other rows.
     private val rawPidMap = LinkedHashMap<String, RawPidEntry>()
     private var rawPidsSnapshot: List<RawPidEntry> = emptyList()
@@ -243,14 +375,13 @@ class BikeTelemetryRepository(
         reconnectJob = null
         stopDemoLoop()
         bluetoothSource.disconnect()
-        synchronized(stateLock) {
-            val demoWasActive = demoSessionActive
-            demoSessionActive = false
-            if (!demoWasActive) {
-                maybeSaveRideHistoryLocked(nowMs())
-                persistDistancesLocked(nowMs(), force = true)
-            }
+        val wasDemo = synchronized(stateLock) {
+            val restored = exitDemoLocked()
+            if (!restored) maybeSaveRideHistoryLocked(nowMs())
+            persistDistancesLocked(nowMs(), force = true)
+            restored
         }
+        if (wasDemo) restoreRealStatsToTelemetry()
         _telemetry.value = _telemetry.value.copy(
             connectionState = ObdConnectionState.DISCONNECTED,
             connectionMessage = "Disconnected"
@@ -267,7 +398,12 @@ class BikeTelemetryRepository(
         bluetoothSource.disconnect()
         stopDemoLoop()
         synchronized(stateLock) {
-            demoSessionActive = true
+            if (!demoSessionActive) {
+                // Make sure the rider's real counters are on disk before a demo session that no
+                // longer persists anything.
+                persistDistancesLocked(nowMs(), force = true)
+            }
+            enterDemoLocked()
             demoRideScore = 10.0f
             demoPrevScoreSpeedKmh = 0f
             demoFuelTrimTracker.reset()
@@ -325,8 +461,9 @@ class BikeTelemetryRepository(
         refreshSecondaryPidFilter()
 
         stopDemoLoop()
-        synchronized(stateLock) {
-            demoSessionActive = false
+        val wasDemo = synchronized(stateLock) {
+            val restored = exitDemoLocked()
+            if (restored) persistDistancesLocked(nowMs(), force = true)
             rawPidMap.clear()
             if (sessionStartMs == 0L) sessionStartMs = nowMs()
             if (rideStartMs == 0L) {
@@ -341,7 +478,9 @@ class BikeTelemetryRepository(
             lastSpeedFreshMs = 0L
             lastMafFreshMs = 0L
             lastHistoryPushMs = 0L
+            restored
         }
+        if (wasDemo) restoreRealStatsToTelemetry()
 
         bluetoothSource.connectAndPoll(
             scope = scope,
@@ -422,14 +561,13 @@ class BikeTelemetryRepository(
         reconnectJob = null
         stopDemoLoop()
         bluetoothSource.disconnect()
-        synchronized(stateLock) {
-            val demoWasActive = demoSessionActive
-            demoSessionActive = false
-            if (!demoWasActive) {
-                maybeSaveRideHistoryLocked(nowMs())
-                persistDistancesLocked(nowMs(), force = true)
-            }
+        val wasDemo = synchronized(stateLock) {
+            val restored = exitDemoLocked()
+            if (!restored) maybeSaveRideHistoryLocked(nowMs())
+            persistDistancesLocked(nowMs(), force = true)
+            restored
         }
+        if (wasDemo) restoreRealStatsToTelemetry()
         zeroLiveReadings(ObdConnectionState.DISCONNECTED, "Disconnected")
     }
 
@@ -581,7 +719,7 @@ class BikeTelemetryRepository(
             maxRpm = 0
             maxSpeedKmh = 0
             peakTempC = 0
-            elevationTracker.reset()
+            if (!demoSessionActive) elevationTracker.reset()
             rideStartDistKm = 0f
             rideStartFuelL = 0f
             rideSavedForSession = false
@@ -675,8 +813,10 @@ class BikeTelemetryRepository(
         synchronized(stateLock) {
             odometerKm = clean
             lastFlushedOdometerKm = clean
-            settings.bikeOdometerKm = clean
-            lastDistanceFlushMs = nowMs()
+            if (!demoSessionActive) {
+                settings.bikeOdometerKm = clean
+                lastDistanceFlushMs = nowMs()
+            }
         }
         _telemetry.value = _telemetry.value.copy(odometerKm = clean)
     }
@@ -775,11 +915,15 @@ class BikeTelemetryRepository(
         BikeAnalytics.decodeRideHistory(settings.bikeRideHistoryJson)
 
     fun clearRideHistory() {
-        settings.bikeRideHistoryJson = "[]"
+        synchronized(stateLock) {
+            if (demoSessionActive) return
+            settings.bikeRideHistoryJson = "[]"
+        }
     }
 
     fun resetAccelBests() {
         synchronized(stateLock) {
+            if (demoSessionActive) return
             accelTimers.resetBests()
             settings.bikeBest0to60Sec = 0f
             settings.bikeBest0to100Sec = 0f
@@ -985,7 +1129,7 @@ class BikeTelemetryRepository(
             val rawVolt = sample.batteryVoltageV
             val voltage = when {
                 rawVolt == null -> cur.batteryVoltageV
-                rawVolt in 0.01f..4.99f -> cur.batteryVoltageV // Ignore key-off unpowered glitch (e.g. 0.02V)
+                !rawVolt.isFinite() || rawVolt < 5.0f -> cur.batteryVoltageV // Ignore key-off unpowered glitch (0.00V–4.99V)
                 else -> rawVolt
             }
             val rawSpeedKmh = sample.speedKmh?.toFloat()?.let { spd ->

@@ -123,6 +123,8 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
     private var volUpLongPressFired: Boolean = false
     private var joystickUiMode: Boolean = false
+    private var joyLearnMode: Boolean = false
+    private var joyLearnSwallowUp: Boolean = false
     private var joyPrevLongPressFired: Boolean = false
     private val hideJoyPopupRunnable = Runnable {
         if (::joyModePopup.isInitialized) {
@@ -808,14 +810,63 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
     }
 
-    private fun isExternalJoystickEvent(event: KeyEvent): Boolean {
-        val dev = event.device ?: return false
+    private fun isExternalInputDevice(dev: InputDevice): Boolean {
         if (dev.isVirtual) return false
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             dev.isExternal
         } else {
             dev.id > 0
         }
+    }
+
+    private fun joystickDeviceKey(dev: InputDevice): String {
+        val desc = dev.descriptor
+        return if (!desc.isNullOrBlank()) desc else "${dev.vendorId}:${dev.productId}:${dev.name ?: ""}"
+    }
+
+    /** Auto-detect an ESP32/HID joystick while excluding keyboards, audio gear, and mice. */
+    private fun isAutoDetectedJoystick(dev: InputDevice): Boolean {
+        if (!isExternalInputDevice(dev)) return false
+        val name = dev.name?.lowercase(Locale.US) ?: ""
+        val excluded = arrayOf(
+            "keyboard", "headset", "headphone", "earbud", "buds", "airpod",
+            "speaker", "audio", "mouse", "trackpad", "remote"
+        )
+        if (excluded.any { name.contains(it) }) return false
+        if ((dev.vendorId and 0xFFFF) == 0x303A) return true // Espressif
+        val allowed = arrayOf("esp32", "joystick", "bikepilot", "bike pilot", "hid controller")
+        if (allowed.any { name.contains(it) }) return true
+        val src = dev.sources
+        val isGamepad = (src and InputDevice.SOURCE_JOYSTICK) != 0 ||
+            (src and InputDevice.SOURCE_GAMEPAD) != 0
+        return isGamepad && (src and InputDevice.SOURCE_KEYBOARD) == 0
+    }
+
+    private fun isJoystickDevice(dev: InputDevice): Boolean {
+        if (!isExternalInputDevice(dev)) return false
+        val learnedKey = settings.bikeJoystickDeviceKey
+        if (learnedKey.isNotBlank()) {
+            if (joystickDeviceKey(dev) == learnedKey) return true
+            val learnedName = settings.bikeJoystickDeviceName
+            return learnedName.isNotBlank() && dev.name == learnedName
+        }
+        return isAutoDetectedJoystick(dev)
+    }
+
+    private fun updateJoystickLearnLabel() {
+        if (!::tvJoyLastKey.isInitialized) return
+        tvJoyLastKey.text = when {
+            joyLearnMode -> "Press a joystick media/vol button..."
+            settings.bikeJoystickDeviceKey.isNotBlank() ->
+                "Bound: ${settings.bikeJoystickDeviceName.ifBlank { "HID Joystick" }}"
+            else -> "Auto-detect (tap to learn joystick)"
+        }
+    }
+
+    private fun cancelJoystickLearning() {
+        if (!joyLearnMode) return
+        joyLearnMode = false
+        updateJoystickLearnLabel()
     }
 
     private fun showJoyModePopup(isUiMode: Boolean) {
@@ -865,12 +916,33 @@ class BikeDashboardActivity : SurfaceActivity() {
             code == KeyEvent.KEYCODE_CALL ||
             code == KeyEvent.KEYCODE_ENDCALL
 
-        if (isJoyKey && settings.bikeJoystickEnabled && isExternalJoystickEvent(event)) {
+        val dev = event.device
+        if (isJoyKey && settings.bikeJoystickEnabled && dev != null && isExternalInputDevice(dev)) {
+            if (joyLearnSwallowUp) {
+                if (event.action == KeyEvent.ACTION_UP) joyLearnSwallowUp = false
+                return true
+            }
+            if (joyLearnMode) {
+                if (activeTab == Tab.SETTINGS && activeSettingsTab == SettingsTab.CONNECT) {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                        settings.bikeJoystickDeviceKey = joystickDeviceKey(dev)
+                        settings.bikeJoystickDeviceName = dev.name ?: "HID Joystick"
+                        joyLearnMode = false
+                        joyLearnSwallowUp = true
+                        updateJoystickLearnLabel()
+                        updateJoystickStatusIcon()
+                        bikeRoot.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    }
+                    return true
+                }
+                cancelJoystickLearning()
+            }
+            if (!isJoystickDevice(dev)) return super.dispatchKeyEvent(event)
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
                 activeTab == Tab.SETTINGS && activeSettingsTab == SettingsTab.CONNECT &&
                 ::tvJoyLastKey.isInitialized
             ) {
-                val devName = event.device?.name ?: "External"
+                val devName = dev.name ?: "External"
                 tvJoyLastKey.text = "Last: ${KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")} • $devName"
             }
 
@@ -938,53 +1010,33 @@ class BikeDashboardActivity : SurfaceActivity() {
                     return super.dispatchKeyEvent(event)
                 }
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    if (code == KeyEvent.KEYCODE_VOLUME_UP) {
-                        volUpLongPressFired = false
-                        clockHandler.removeCallbacks(volUpReconnectRunnable)
-                        clockHandler.postDelayed(volUpReconnectRunnable, 3_000L)
-                    } else if (joystickUiMode) {
-                        volDownLongPressFired = false
-                        clockHandler.removeCallbacks(volDownToggleRunnable)
-                        clockHandler.postDelayed(volDownToggleRunnable, 3_000L)
-                    }
-                } else if (event.action == KeyEvent.ACTION_UP) {
-                    if (code == KeyEvent.KEYCODE_VOLUME_UP) {
-                        clockHandler.removeCallbacks(volUpReconnectRunnable)
-                        if (!volUpLongPressFired) {
-                            if (joystickUiMode) {
-                                when (activeTab) {
-                                    Tab.NAVIGATION -> {
-                                        val newMode = projectionController.toggleFitMode()
-                                        navigationFitMode = newMode
-                                        updateFitModeChip(newMode)
-                                    }
-                                    Tab.SETTINGS -> settingsScrollRoot.smoothScrollBy(0, -240)
-                                    else -> {
-                                        val tabs = Tab.entries
-                                        val idx = tabs.indexOf(activeTab).coerceAtLeast(0)
-                                        applyTab(tabs[(idx + 1) % tabs.size])
-                                    }
+                    if (joystickUiMode) {
+                        if (code == KeyEvent.KEYCODE_VOLUME_UP) {
+                            when (activeTab) {
+                                Tab.NAVIGATION -> {
+                                    val newMode = projectionController.toggleFitMode()
+                                    navigationFitMode = newMode
+                                    updateFitModeChip(newMode)
                                 }
-                            } else {
-                                AapService.sendMediaKey(this, KeyEvent.KEYCODE_VOLUME_UP)
-                            }
-                        }
-                    } else {
-                        if (joystickUiMode) {
-                            clockHandler.removeCallbacks(volDownToggleRunnable)
-                            if (!volDownLongPressFired) {
-                                when (activeTab) {
-                                    Tab.SETTINGS -> settingsScrollRoot.smoothScrollBy(0, 240)
-                                    else -> {
-                                        val tabs = Tab.entries
-                                        val idx = tabs.indexOf(activeTab).coerceAtLeast(0)
-                                        applyTab(tabs[(idx - 1 + tabs.size) % tabs.size])
-                                    }
+                                Tab.SETTINGS -> settingsScrollRoot.smoothScrollBy(0, -240)
+                                else -> {
+                                    val tabs = Tab.entries
+                                    val idx = tabs.indexOf(activeTab).coerceAtLeast(0)
+                                    applyTab(tabs[(idx + 1) % tabs.size])
                                 }
                             }
                         } else {
-                            AapService.sendMediaKey(this, KeyEvent.KEYCODE_VOLUME_DOWN)
+                            when (activeTab) {
+                                Tab.SETTINGS -> settingsScrollRoot.smoothScrollBy(0, 240)
+                                else -> {
+                                    val tabs = Tab.entries
+                                    val idx = tabs.indexOf(activeTab).coerceAtLeast(0)
+                                    applyTab(tabs[(idx - 1 + tabs.size) % tabs.size])
+                                }
+                            }
                         }
+                    } else {
+                        AapService.sendMediaKey(this, code, forceToAa = true)
                     }
                 }
                 return true
@@ -3139,6 +3191,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun applyTab(tab: Tab) {
+        if (tab != Tab.SETTINGS) cancelJoystickLearning()
         activeTab = tab
 
         val showTopBar = tab != Tab.NAVIGATION && tab != Tab.CLUSTER
@@ -3585,6 +3638,9 @@ class BikeDashboardActivity : SurfaceActivity() {
         switchJoystickEnabled.isChecked = settings.bikeJoystickEnabled
         switchJoystickEnabled.setOnCheckedChangeListener { _, isChecked ->
             settings.bikeJoystickEnabled = isChecked
+            joyLearnMode = false
+            joyLearnSwallowUp = false
+            updateJoystickLearnLabel()
             updateJoystickStatusIcon()
             if (isChecked) {
                 showJoyModePopup(joystickUiMode)
@@ -3593,6 +3649,26 @@ class BikeDashboardActivity : SurfaceActivity() {
                 joyModePopup.animate().cancel()
                 joyModePopup.visibility = View.GONE
             }
+        }
+        updateJoystickLearnLabel()
+        tvJoyLastKey.setOnClickListener {
+            if (!settings.bikeJoystickEnabled) {
+                Toast.makeText(this, "Enable Joystick Routing first", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            joyLearnMode = !joyLearnMode
+            joyLearnSwallowUp = false
+            updateJoystickLearnLabel()
+        }
+        tvJoyLastKey.setOnLongClickListener {
+            settings.bikeJoystickDeviceKey = ""
+            settings.bikeJoystickDeviceName = ""
+            joyLearnMode = false
+            joyLearnSwallowUp = false
+            updateJoystickLearnLabel()
+            updateJoystickStatusIcon()
+            Toast.makeText(this, "Joystick binding cleared", Toast.LENGTH_SHORT).show()
+            true
         }
         updateJoystickStatusIcon()
         switchJoystickVolAa.isChecked = settings.bikeJoystickVolumeToAa
@@ -3618,15 +3694,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         val ids = InputDevice.getDeviceIds()
         for (id in ids) {
             val dev = InputDevice.getDevice(id) ?: continue
-            if (dev.isVirtual) continue
-            val isExt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) dev.isExternal else dev.id > 0
-            if (!isExt) continue
-            val src = dev.sources
-            val isController = (src and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD ||
-                (src and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD ||
-                (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
-                (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
-            if (isController) return true
+            if (isJoystickDevice(dev)) return true
         }
         return false
     }
@@ -3670,6 +3738,7 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun selectSettingsTab(tab: SettingsTab) {
+        if (tab != SettingsTab.CONNECT) cancelJoystickLearning()
         activeSettingsTab = tab
         settingsSectionConnect.visibility = if (tab == SettingsTab.CONNECT) View.VISIBLE else View.GONE
         settingsSectionBike.visibility = if (tab == SettingsTab.BIKE) View.VISIBLE else View.GONE

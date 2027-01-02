@@ -3782,6 +3782,16 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean("bike-joystick-volume-to-aa", true)
         set(value) { prefs.edit().putBoolean("bike-joystick-volume-to-aa", value).apply() }
 
+    /** Learned InputDevice descriptor/key for the rider's ESP32 joystick; blank uses auto-detection. */
+    var bikeJoystickDeviceKey: String
+        get() = prefs.getString("bike-joystick-device-key", "") ?: ""
+        set(value) { prefs.edit().putString("bike-joystick-device-key", value.trim()).apply() }
+
+    /** Human-readable name of the learned joystick device for the Settings status pill. */
+    var bikeJoystickDeviceName: String
+        get() = prefs.getString("bike-joystick-device-name", "") ?: ""
+        set(value) { prefs.edit().putString("bike-joystick-device-name", value).apply() }
+
     /** Lowest valid battery voltage observed during the last detected engine cranking event. */
     var bikeLastCrankMinVolt: Float
         get() = prefs.getFloat("bike-last-crank-min-volt", 0f)
