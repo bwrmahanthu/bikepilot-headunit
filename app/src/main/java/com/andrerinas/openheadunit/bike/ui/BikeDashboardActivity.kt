@@ -1880,6 +1880,10 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
 
     private fun showFillUpDialog() {
+        if (latestTelemetry.connectionState == ObdConnectionState.DEMO) {
+            Toast.makeText(this, "Fill-up calibration is unavailable in Demo Mode", Toast.LENGTH_SHORT).show()
+            return
+        }
         val input = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
             hint = "Liters pumped (e.g. 9.4)"

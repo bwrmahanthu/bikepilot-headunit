@@ -377,8 +377,14 @@ class BikeTelemetryRepository(
         bluetoothSource.disconnect()
         val wasDemo = synchronized(stateLock) {
             val restored = exitDemoLocked()
-            if (!restored) maybeSaveRideHistoryLocked(nowMs())
-            persistDistancesLocked(nowMs(), force = true)
+            if (!restored) {
+                maybeSaveRideHistoryLocked(nowMs())
+                persistDistancesLocked(nowMs(), force = true)
+            } else {
+                // Real counters were flushed before Demo started and restored unchanged; only write
+                // if the snapshot is still dirty so Demo never rewrites already-saved values.
+                persistDistancesLocked(nowMs(), force = false)
+            }
             restored
         }
         if (wasDemo) restoreRealStatsToTelemetry()
@@ -399,9 +405,9 @@ class BikeTelemetryRepository(
         stopDemoLoop()
         synchronized(stateLock) {
             if (!demoSessionActive) {
-                // Make sure the rider's real counters are on disk before a demo session that no
-                // longer persists anything.
-                persistDistancesLocked(nowMs(), force = true)
+                // Flush dirty real counters to disk before a demo session that no longer persists
+                // anything. Unchanged counters are already stored, so don't rewrite them.
+                persistDistancesLocked(nowMs(), force = false)
             }
             enterDemoLocked()
             demoRideScore = 10.0f
@@ -463,7 +469,7 @@ class BikeTelemetryRepository(
         stopDemoLoop()
         val wasDemo = synchronized(stateLock) {
             val restored = exitDemoLocked()
-            if (restored) persistDistancesLocked(nowMs(), force = true)
+            if (restored) persistDistancesLocked(nowMs(), force = false)
             rawPidMap.clear()
             if (sessionStartMs == 0L) sessionStartMs = nowMs()
             if (rideStartMs == 0L) {
@@ -563,8 +569,12 @@ class BikeTelemetryRepository(
         bluetoothSource.disconnect()
         val wasDemo = synchronized(stateLock) {
             val restored = exitDemoLocked()
-            if (!restored) maybeSaveRideHistoryLocked(nowMs())
-            persistDistancesLocked(nowMs(), force = true)
+            if (!restored) {
+                maybeSaveRideHistoryLocked(nowMs())
+                persistDistancesLocked(nowMs(), force = true)
+            } else {
+                persistDistancesLocked(nowMs(), force = false)
+            }
             restored
         }
         if (wasDemo) restoreRealStatsToTelemetry()
@@ -886,6 +896,7 @@ class BikeTelemetryRepository(
     fun recordFullTankFillUp(litersPumped: Float): Float? {
         if (!litersPumped.isFinite() || litersPumped < 0.5f || litersPumped > 40f) return null
         val newFactor = synchronized(stateLock) {
+            if (demoSessionActive) return null
             val est = tripFuelUsedL
             val f = if (est >= 0.3f) {
                 val ratio = litersPumped / est
