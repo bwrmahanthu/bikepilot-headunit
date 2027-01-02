@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.input.InputManager
+import android.media.AudioManager
 import android.view.InputDevice
 import android.content.res.ColorStateList
 import android.graphics.Typeface
@@ -73,11 +74,16 @@ import com.andrerinas.openheadunit.bike.model.ShiftAlertLevel
 import com.andrerinas.openheadunit.bike.model.SpeedUnit
 import com.andrerinas.openheadunit.bike.model.TempUnit
 import com.andrerinas.openheadunit.bike.model.WarmUpStage
+import com.andrerinas.openheadunit.bike.input.BikeJoystickAction
+import com.andrerinas.openheadunit.bike.input.BikeJoystickBinding
+import com.andrerinas.openheadunit.bike.input.BikeJoystickDevicePolicy
+import com.andrerinas.openheadunit.bike.input.BikeJoystickTab
 import com.andrerinas.openheadunit.bike.obd.BikeSensorTracker
 import com.andrerinas.openheadunit.bike.model.VehicleProfile
 import com.andrerinas.openheadunit.bike.model.VehicleType
 import com.andrerinas.openheadunit.bike.obd.BikeTelemetryRepository
 import com.andrerinas.openheadunit.bike.obd.Elm327BluetoothSource
+import com.andrerinas.openheadunit.main.AppLauncher
 import com.andrerinas.openheadunit.main.SettingsActivity
 import com.andrerinas.openheadunit.utils.Settings
 import kotlinx.coroutines.launch
@@ -112,20 +118,16 @@ class BikeDashboardActivity : SurfaceActivity() {
     private var volDownLongPressFired: Boolean = false
     private val volDownToggleRunnable = Runnable {
         volDownLongPressFired = true
-        val nextLight = !isLightMode
-        settings.bikeLightMode = nextLight
-        applyColorTheme(nextLight)
-        Toast.makeText(
-            this,
-            if (nextLight) "Light Mode enabled" else "Dark Mode enabled",
-            Toast.LENGTH_SHORT
-        ).show()
+        toggleLightDarkFromJoystick()
     }
     private var volUpLongPressFired: Boolean = false
     private var joystickUiMode: Boolean = false
     private var joyLearnMode: Boolean = false
     private var joyLearnSwallowUp: Boolean = false
     private var joyPrevLongPressFired: Boolean = false
+    private val joyCustomLongFired = HashSet<Int>()
+    private val joyCustomRunnables = HashMap<Int, Runnable>()
+    private val joyCustomLongPressMs = 2_000L
     private val hideJoyPopupRunnable = Runnable {
         if (::joyModePopup.isInitialized) {
             joyModePopup.animate().cancel()
@@ -144,21 +146,12 @@ class BikeDashboardActivity : SurfaceActivity() {
     }
     private val joyPrevToggleRunnable = Runnable {
         joyPrevLongPressFired = true
-        bikeRoot.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-        joystickUiMode = !joystickUiMode
-        showJoyModePopup(joystickUiMode)
+        toggleJoystickMode(haptic = true)
     }
     private val volUpReconnectRunnable = Runnable {
         volUpLongPressFired = true
         bikeRoot.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-        val addr = settings.obdDeviceAddress
-        val name = settings.obdDeviceName.ifBlank { "OBD-II" }
-        if (addr.isBlank()) {
-            Toast.makeText(this, "Select an OBD-II device in Settings first", Toast.LENGTH_SHORT).show()
-        } else {
-            telemetryRepo.connectBluetooth(addr, name)
-            Toast.makeText(this, "Connecting to $name…", Toast.LENGTH_SHORT).show()
-        }
+        reconnectObdFromJoystick()
     }
     private val themeSkipIds = setOf(R.id.aa_projection_mount, R.id.aa_nav_chips_row)
 
@@ -790,6 +783,7 @@ class BikeDashboardActivity : SurfaceActivity() {
         clockHandler.removeCallbacks(volDownToggleRunnable)
         clockHandler.removeCallbacks(volUpReconnectRunnable)
         clockHandler.removeCallbacks(joyPrevToggleRunnable)
+        cancelCustomJoystickPresses()
         clockHandler.removeCallbacks(hideJoyPopupRunnable)
         try {
             inputManager?.unregisterInputDeviceListener(inputDeviceListener)
@@ -810,48 +804,14 @@ class BikeDashboardActivity : SurfaceActivity() {
         }
     }
 
-    private fun isExternalInputDevice(dev: InputDevice): Boolean {
-        if (dev.isVirtual) return false
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            dev.isExternal
-        } else {
-            dev.id > 0
-        }
-    }
+    private fun isExternalInputDevice(dev: InputDevice): Boolean =
+        BikeJoystickDevicePolicy.isExternalInputDevice(dev)
 
-    private fun joystickDeviceKey(dev: InputDevice): String {
-        val desc = dev.descriptor
-        return if (!desc.isNullOrBlank()) desc else "${dev.vendorId}:${dev.productId}:${dev.name ?: ""}"
-    }
+    private fun joystickDeviceKey(dev: InputDevice): String =
+        BikeJoystickDevicePolicy.deviceKey(dev)
 
-    /** Auto-detect an ESP32/HID joystick while excluding keyboards, audio gear, and mice. */
-    private fun isAutoDetectedJoystick(dev: InputDevice): Boolean {
-        if (!isExternalInputDevice(dev)) return false
-        val name = dev.name?.lowercase(Locale.US) ?: ""
-        val excluded = arrayOf(
-            "keyboard", "headset", "headphone", "earbud", "buds", "airpod",
-            "speaker", "audio", "mouse", "trackpad", "remote"
-        )
-        if (excluded.any { name.contains(it) }) return false
-        if ((dev.vendorId and 0xFFFF) == 0x303A) return true // Espressif
-        val allowed = arrayOf("esp32", "joystick", "bikepilot", "bike pilot", "hid controller")
-        if (allowed.any { name.contains(it) }) return true
-        val src = dev.sources
-        val isGamepad = (src and InputDevice.SOURCE_JOYSTICK) != 0 ||
-            (src and InputDevice.SOURCE_GAMEPAD) != 0
-        return isGamepad && (src and InputDevice.SOURCE_KEYBOARD) == 0
-    }
-
-    private fun isJoystickDevice(dev: InputDevice): Boolean {
-        if (!isExternalInputDevice(dev)) return false
-        val learnedKey = settings.bikeJoystickDeviceKey
-        if (learnedKey.isNotBlank()) {
-            if (joystickDeviceKey(dev) == learnedKey) return true
-            val learnedName = settings.bikeJoystickDeviceName
-            return learnedName.isNotBlank() && dev.name == learnedName
-        }
-        return isAutoDetectedJoystick(dev)
-    }
+    private fun isJoystickDevice(dev: InputDevice): Boolean =
+        BikeJoystickDevicePolicy.isJoystickDevice(dev, settings)
 
     private fun updateJoystickLearnLabel() {
         if (!::tvJoyLastKey.isInitialized) return
@@ -917,12 +877,12 @@ class BikeDashboardActivity : SurfaceActivity() {
             code == KeyEvent.KEYCODE_ENDCALL
 
         val dev = event.device
-        if (isJoyKey && settings.bikeJoystickEnabled && dev != null && isExternalInputDevice(dev)) {
-            if (joyLearnSwallowUp) {
+        if (settings.bikeJoystickEnabled && dev != null && isExternalInputDevice(dev)) {
+            if (isJoyKey && joyLearnSwallowUp) {
                 if (event.action == KeyEvent.ACTION_UP) joyLearnSwallowUp = false
                 return true
             }
-            if (joyLearnMode) {
+            if (isJoyKey && joyLearnMode) {
                 if (activeTab == Tab.SETTINGS && activeSettingsTab == SettingsTab.CONNECT) {
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                         settings.bikeJoystickDeviceKey = joystickDeviceKey(dev)
@@ -937,109 +897,110 @@ class BikeDashboardActivity : SurfaceActivity() {
                 }
                 cancelJoystickLearning()
             }
-            if (!isJoystickDevice(dev)) return super.dispatchKeyEvent(event)
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-                activeTab == Tab.SETTINGS && activeSettingsTab == SettingsTab.CONNECT &&
-                ::tvJoyLastKey.isInitialized
-            ) {
-                val devName = dev.name ?: "External"
-                tvJoyLastKey.text = "Last: ${KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")} • $devName"
-            }
-
-            // Always forward call/headset keys straight to Android Auto.
-            if (code == KeyEvent.KEYCODE_CALL ||
-                code == KeyEvent.KEYCODE_ENDCALL ||
-                code == KeyEvent.KEYCODE_HEADSETHOOK
-            ) {
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    AapService.sendMediaKey(this, code)
+            if (!isJoystickDevice(dev)) {
+                // Preserve the old fall-through for non-joystick devices on shared keys.
+                if (isJoyKey) return super.dispatchKeyEvent(event)
+            } else {
+                if (code == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
+                    com.andrerinas.openheadunit.utils.AppLog.i(
+                        "BikeJoy: PREV action=${event.action} repeat=${event.repeatCount} " +
+                            "dur=${event.eventTime - event.downTime}ms dev=${event.device?.name}"
+                    )
                 }
-                return true
-            }
-
-            if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    if (joystickUiMode) {
-                        handleJoystickContextAction()
-                    } else {
-                        AapService.sendMediaKey(this, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                val customBinding = settings.bikeJoystickBindings[code]
+                if (customBinding != null) {
+                    handleCustomJoystickKey(event, customBinding)
+                    return true
+                }
+                if (isJoyKey) {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                        activeTab == Tab.SETTINGS && activeSettingsTab == SettingsTab.CONNECT &&
+                        ::tvJoyLastKey.isInitialized
+                    ) {
+                        val devName = dev.name ?: "External"
+                        tvJoyLastKey.text = "Last: ${KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")} • $devName"
                     }
-                }
-                return true
-            }
 
-            if (code == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
-                com.andrerinas.openheadunit.utils.AppLog.i(
-                    "BikeJoy: PREV action=${event.action} repeat=${event.repeatCount} " +
-                        "dur=${event.eventTime - event.downTime}ms dev=${event.device?.name}"
-                )
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    joyPrevLongPressFired = false
-                    clockHandler.removeCallbacks(joyPrevToggleRunnable)
-                    clockHandler.postDelayed(joyPrevToggleRunnable, 3_000L)
-                } else if (event.action == KeyEvent.ACTION_UP) {
-                    clockHandler.removeCallbacks(joyPrevToggleRunnable)
-                    if (!joyPrevLongPressFired) {
-                        if (joystickUiMode) {
-                            val tabs = Tab.entries
-                            val currentIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
-                            applyTab(tabs[(currentIdx - 1 + tabs.size) % tabs.size])
-                        } else {
-                            AapService.sendMediaKey(this, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                    // Always forward call/headset keys straight to Android Auto.
+                    if (code == KeyEvent.KEYCODE_CALL ||
+                        code == KeyEvent.KEYCODE_ENDCALL ||
+                        code == KeyEvent.KEYCODE_HEADSETHOOK
+                    ) {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            AapService.sendMediaKey(this, code)
                         }
+                        return true
                     }
-                }
-                return true
-            }
 
-            if (code == KeyEvent.KEYCODE_MEDIA_NEXT) {
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    if (joystickUiMode) {
-                        val tabs = Tab.entries
-                        val currentIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
-                        applyTab(tabs[(currentIdx + 1) % tabs.size])
-                    } else {
-                        AapService.sendMediaKey(this, KeyEvent.KEYCODE_MEDIA_NEXT)
-                    }
-                }
-                return true
-            }
-
-            if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
-                if (!joystickUiMode && !settings.bikeJoystickVolumeToAa) {
-                    return super.dispatchKeyEvent(event)
-                }
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    if (joystickUiMode) {
-                        if (code == KeyEvent.KEYCODE_VOLUME_UP) {
-                            when (activeTab) {
-                                Tab.NAVIGATION -> {
-                                    val newMode = projectionController.toggleFitMode()
-                                    navigationFitMode = newMode
-                                    updateFitModeChip(newMode)
-                                }
-                                Tab.SETTINGS -> settingsScrollRoot.smoothScrollBy(0, -240)
-                                else -> {
-                                    val tabs = Tab.entries
-                                    val idx = tabs.indexOf(activeTab).coerceAtLeast(0)
-                                    applyTab(tabs[(idx + 1) % tabs.size])
-                                }
+                    if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            if (joystickUiMode) {
+                                handleJoystickContextAction()
+                            } else {
+                                AapService.sendMediaKey(this, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
                             }
-                        } else {
-                            when (activeTab) {
-                                Tab.SETTINGS -> settingsScrollRoot.smoothScrollBy(0, 240)
-                                else -> {
-                                    val tabs = Tab.entries
-                                    val idx = tabs.indexOf(activeTab).coerceAtLeast(0)
-                                    applyTab(tabs[(idx - 1 + tabs.size) % tabs.size])
+                        }
+                        return true
+                    }
+
+                    if (code == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            joyPrevLongPressFired = false
+                            clockHandler.removeCallbacks(joyPrevToggleRunnable)
+                            clockHandler.postDelayed(joyPrevToggleRunnable, 2_000L)
+                        } else if (event.action == KeyEvent.ACTION_UP) {
+                            clockHandler.removeCallbacks(joyPrevToggleRunnable)
+                            if (!joyPrevLongPressFired) {
+                                if (joystickUiMode) {
+                                    stepTab(-1)
+                                } else {
+                                    AapService.sendMediaKey(this, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
                                 }
                             }
                         }
-                    } else {
-                        AapService.sendMediaKey(this, code, forceToAa = true)
+                        return true
+                    }
+
+                    if (code == KeyEvent.KEYCODE_MEDIA_NEXT) {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            if (joystickUiMode) {
+                                stepTab(+1)
+                            } else {
+                                AapService.sendMediaKey(this, KeyEvent.KEYCODE_MEDIA_NEXT)
+                            }
+                        }
+                        return true
+                    }
+
+                    if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                        if (!joystickUiMode && !settings.bikeJoystickVolumeToAa) {
+                            return super.dispatchKeyEvent(event)
+                        }
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            if (joystickUiMode) {
+                                if (code == KeyEvent.KEYCODE_VOLUME_UP) {
+                                    when (activeTab) {
+                                        Tab.NAVIGATION -> {
+                                            val newMode = projectionController.toggleFitMode()
+                                            navigationFitMode = newMode
+                                            updateFitModeChip(newMode)
+                                        }
+                                        Tab.SETTINGS -> settingsScrollRoot.smoothScrollBy(0, -240)
+                                        else -> stepTab(+1)
+                                    }
+                                } else {
+                                    when (activeTab) {
+                                        Tab.SETTINGS -> settingsScrollRoot.smoothScrollBy(0, 240)
+                                        else -> stepTab(-1)
+                                    }
+                                }
+                            } else {
+                                AapService.sendMediaKey(this, code, forceToAa = true)
+                            }
+                        }
+                        return true
                     }
                 }
-                return true
             }
         }
 
@@ -1076,6 +1037,174 @@ class BikeDashboardActivity : SurfaceActivity() {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleCustomJoystickKey(event: KeyEvent, binding: BikeJoystickBinding) {
+        val code = event.keyCode
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount == 0) {
+                    joyCustomRunnables.remove(code)?.let { clockHandler.removeCallbacks(it) }
+                    joyCustomLongFired.remove(code)
+                    val longAction = binding.long
+                    val runnable = Runnable {
+                        joyCustomRunnables.remove(code)
+                        joyCustomLongFired.add(code)
+                        bikeRoot.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                        executeJoystickAction(longAction, code, longPress = true)
+                    }
+                    joyCustomRunnables[code] = runnable
+                    clockHandler.postDelayed(runnable, joyCustomLongPressMs)
+                }
+            }
+            KeyEvent.ACTION_UP -> {
+                joyCustomRunnables.remove(code)?.let { clockHandler.removeCallbacks(it) }
+                val longFired = joyCustomLongFired.remove(code)
+                if (!longFired) {
+                    executeJoystickAction(binding.short, code, longPress = false)
+                }
+            }
+            KeyEvent.ACTION_CANCEL -> {
+                joyCustomRunnables.remove(code)?.let { clockHandler.removeCallbacks(it) }
+                joyCustomLongFired.remove(code)
+            }
+        }
+    }
+
+    private fun cancelCustomJoystickPresses() {
+        joyCustomRunnables.values.forEach { clockHandler.removeCallbacks(it) }
+        joyCustomRunnables.clear()
+        joyCustomLongFired.clear()
+    }
+
+    private fun executeJoystickAction(action: BikeJoystickAction, keyCode: Int, longPress: Boolean) {
+        when (action) {
+            BikeJoystickAction.Default -> executeDefaultJoystickAction(keyCode, longPress)
+            BikeJoystickAction.DoNothing -> Unit
+            BikeJoystickAction.ToggleMode -> toggleJoystickMode(haptic = !longPress)
+            BikeJoystickAction.NextTab -> stepTab(+1)
+            BikeJoystickAction.PreviousTab -> stepTab(-1)
+            is BikeJoystickAction.OpenTab -> applyJoystickTab(action.tab)
+            is BikeJoystickAction.AaKey -> sendAaJoystickKey(action.keyCode)
+            is BikeJoystickAction.LaunchApp -> {
+                if (!AppLauncher.launch(this, action.target)) {
+                    Toast.makeText(this, R.string.joystick_buttons_launch_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+            BikeJoystickAction.ToggleNavigationFit -> {
+                val newMode = projectionController.toggleFitMode()
+                navigationFitMode = newMode
+                updateFitModeChip(newMode)
+            }
+            BikeJoystickAction.ReconnectObd -> reconnectObdFromJoystick()
+            BikeJoystickAction.ToggleTheme -> toggleLightDarkFromJoystick()
+        }
+    }
+
+    private fun executeDefaultJoystickAction(code: Int, longPress: Boolean) {
+        when (code) {
+            KeyEvent.KEYCODE_CALL,
+            KeyEvent.KEYCODE_ENDCALL,
+            KeyEvent.KEYCODE_HEADSETHOOK -> AapService.sendMediaKey(this, code)
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ->
+                if (joystickUiMode) handleJoystickContextAction()
+                else AapService.sendMediaKey(this, code)
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> when {
+                longPress -> toggleJoystickMode(haptic = false)
+                joystickUiMode -> stepTab(-1)
+                else -> AapService.sendMediaKey(this, code)
+            }
+            KeyEvent.KEYCODE_MEDIA_NEXT ->
+                if (joystickUiMode) stepTab(+1)
+                else AapService.sendMediaKey(this, code)
+            KeyEvent.KEYCODE_VOLUME_UP -> when {
+                joystickUiMode -> when (activeTab) {
+                    Tab.NAVIGATION -> {
+                        val newMode = projectionController.toggleFitMode()
+                        navigationFitMode = newMode
+                        updateFitModeChip(newMode)
+                    }
+                    Tab.SETTINGS -> settingsScrollRoot.smoothScrollBy(0, -240)
+                    else -> stepTab(+1)
+                }
+                settings.bikeJoystickVolumeToAa -> AapService.sendMediaKey(this, code, forceToAa = true)
+                else -> adjustSystemVolume(AudioManager.ADJUST_RAISE)
+            }
+            KeyEvent.KEYCODE_VOLUME_DOWN -> when {
+                joystickUiMode -> when (activeTab) {
+                    Tab.SETTINGS -> settingsScrollRoot.smoothScrollBy(0, 240)
+                    else -> stepTab(-1)
+                }
+                settings.bikeJoystickVolumeToAa -> AapService.sendMediaKey(this, code, forceToAa = true)
+                else -> adjustSystemVolume(AudioManager.ADJUST_LOWER)
+            }
+        }
+    }
+
+    private fun sendAaJoystickKey(keyCode: Int) {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            AapService.sendMediaKey(this, keyCode, forceToAa = true)
+        } else {
+            AapService.sendMediaKey(this, keyCode)
+        }
+    }
+
+    private fun toggleJoystickMode(haptic: Boolean) {
+        if (haptic) {
+            bikeRoot.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
+        joystickUiMode = !joystickUiMode
+        showJoyModePopup(joystickUiMode)
+    }
+
+    private fun stepTab(delta: Int) {
+        val tabs = Tab.entries
+        val currentIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
+        val next = ((currentIdx + delta) % tabs.size + tabs.size) % tabs.size
+        applyTab(tabs[next])
+    }
+
+    private fun applyJoystickTab(tab: BikeJoystickTab) {
+        when (tab) {
+            BikeJoystickTab.DASHBOARD -> applyTab(Tab.DASHBOARD)
+            BikeJoystickTab.CLUSTER -> applyTab(Tab.CLUSTER)
+            BikeJoystickTab.NAVIGATION -> applyTab(Tab.NAVIGATION)
+            BikeJoystickTab.ADVANCED_CLUSTER -> applyTab(Tab.ADVANCED_CLUSTER)
+            BikeJoystickTab.TELEMETRY -> applyTab(Tab.TELEMETRY)
+            BikeJoystickTab.MEDIA -> applyTab(Tab.MEDIA)
+            BikeJoystickTab.DIAGNOSTICS -> applyTab(Tab.DIAGNOSTICS)
+            BikeJoystickTab.SETTINGS -> applyTab(Tab.SETTINGS)
+        }
+    }
+
+    private fun reconnectObdFromJoystick() {
+        val addr = settings.obdDeviceAddress
+        val name = settings.obdDeviceName.ifBlank { "OBD-II" }
+        if (addr.isBlank()) {
+            Toast.makeText(this, "Select an OBD-II device in Settings first", Toast.LENGTH_SHORT).show()
+        } else {
+            telemetryRepo.connectBluetooth(addr, name)
+            Toast.makeText(this, "Connecting to $name…", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun toggleLightDarkFromJoystick() {
+        val nextLight = !isLightMode
+        settings.bikeLightMode = nextLight
+        applyColorTheme(nextLight)
+        Toast.makeText(
+            this,
+            if (nextLight) "Light Mode enabled" else "Dark Mode enabled",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun adjustSystemVolume(direction: Int) {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        try {
+            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun applyColorTheme(light: Boolean) {
@@ -3694,14 +3823,8 @@ class BikeDashboardActivity : SurfaceActivity() {
         refreshJoystickModeButtonStyles()
     }
 
-    private fun isExternalJoystickConnected(): Boolean {
-        val ids = InputDevice.getDeviceIds()
-        for (id in ids) {
-            val dev = InputDevice.getDevice(id) ?: continue
-            if (isJoystickDevice(dev)) return true
-        }
-        return false
-    }
+    private fun isExternalJoystickConnected(): Boolean =
+        BikeJoystickDevicePolicy.isConnected(settings)
 
     private fun updateJoystickStatusIcon() {
         if (!::ivSideJoyStatus.isInitialized) return

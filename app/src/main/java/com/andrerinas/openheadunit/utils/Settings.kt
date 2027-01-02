@@ -14,6 +14,8 @@ import android.location.Location
 import android.media.AudioManager
 import android.os.Build
 import com.andrerinas.openheadunit.aap.DimPolicy
+import com.andrerinas.openheadunit.bike.input.BikeJoystickBinding
+import com.andrerinas.openheadunit.bike.input.BikeJoystickBindingsCodec
 import com.andrerinas.openheadunit.input.InputAction
 import com.andrerinas.openheadunit.input.InputActionCodec
 import com.andrerinas.openheadunit.input.KeyBindingPolicy
@@ -2464,6 +2466,7 @@ class Settings(private val context: Context) {
         const val PREFS_NAME = "settings"
 
         const val KEY_BINDINGS = "key-bindings"
+        const val KEY_BIKE_JOYSTICK_BINDINGS = "bike-joystick-bindings"
 
         /** Several instances share one prefs file, so the learned phones' seed locks here. */
         private val LEARNED_SEED_LOCK = Any()
@@ -3791,6 +3794,17 @@ class Settings(private val context: Context) {
     var bikeJoystickDeviceName: String
         get() = prefs.getString("bike-joystick-device-name", "") ?: ""
         set(value) { prefs.edit().putString("bike-joystick-device-name", value).apply() }
+
+    /**
+     * Custom per-button joystick mappings (key code → short/long action). Kept separate from the
+     * global [keyBindings] so the joystick map only applies to the external joystick and never
+     * changes built-in head unit keys.
+     */
+    var bikeJoystickBindings: Map<Int, BikeJoystickBinding>
+        get() = BikeJoystickBindingsCodec.decode(prefs.getString(KEY_BIKE_JOYSTICK_BINDINGS, null))
+        set(value) {
+            prefs.edit().putString(KEY_BIKE_JOYSTICK_BINDINGS, BikeJoystickBindingsCodec.encode(value)).apply()
+        }
 
     /** Lowest valid battery voltage observed during the last detected engine cranking event. */
     var bikeLastCrankMinVolt: Float

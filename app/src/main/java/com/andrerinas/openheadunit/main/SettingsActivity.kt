@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import androidx.activity.enableEdgeToEdge
 import androidx.navigation.fragment.NavHostFragment
@@ -313,5 +314,17 @@ class SettingsActivity : BaseActivity() {
             SystemUI.apply(window, root, appSettings.fullscreenMode, notesCanvas = false)
             SystemUI.keepLegacyBarsHidden(window, appSettings.fullscreenMode)
         }
+    }
+
+    /** Screens that capture hardware keys (the joystick button learner) register here. */
+    fun interface KeyListener {
+        fun onKeyEvent(event: KeyEvent?): Boolean
+    }
+
+    var keyListener: KeyListener? = null
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (keyListener?.onKeyEvent(event) == true) return true
+        return super.dispatchKeyEvent(event)
     }
 }

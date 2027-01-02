@@ -193,7 +193,7 @@ class SettingsFragment : Fragment() {
         // Video
         "videoCodec", "fpsLimit",
         // Input
-        "keymap",
+        "keymap", "joystickButtons",
         // Audio
         "enableAudioSink", "audioStreamSettings", "audioMatchingMode", "audioMatchingModeHint", "useAAudioOutput", "micSettings", "audioVolumeOffsets",
         // Info
@@ -2694,6 +2694,22 @@ class SettingsFragment : Fragment() {
             ),
             onClick = { _ ->
                 findNavController().navigate(R.id.action_settingsFragment_to_gesturesFragment)
+            }
+        ))
+
+        items.add(SettingItem.SettingEntry(
+            stableId = "joystickButtons",
+            nameResId = R.string.joystick_buttons_title,
+            value = getString(R.string.joystick_buttons_description),
+            searchKeywords = kw(
+                R.string.joystick_action_default, R.string.joystick_action_toggle_theme,
+                R.string.joystick_action_toggle_fit, R.string.joystick_action_reconnect_obd
+            ),
+            onClick = { _ ->
+                try {
+                    findNavController().navigate(R.id.action_settingsFragment_to_joystickButtonsFragment)
+                } catch (_: Exception) {
+                }
             }
         ))
 

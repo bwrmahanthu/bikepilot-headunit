@@ -2,6 +2,10 @@ package com.andrerinas.openheadunit.utils
 
 import android.app.Application
 import android.content.Context
+import android.view.KeyEvent
+import com.andrerinas.openheadunit.bike.input.BikeJoystickAction
+import com.andrerinas.openheadunit.bike.input.BikeJoystickBinding
+import com.andrerinas.openheadunit.bike.input.BikeJoystickTab
 import com.andrerinas.openheadunit.input.InputAction
 import com.andrerinas.openheadunit.input.LocalAction
 import com.andrerinas.openheadunit.main.SettingsPendingCopy
@@ -139,6 +143,32 @@ class SettingsBackupManagerTest {
         assertTrue(Settings(context).showHomeClock)
         assertEquals(51.123456789, Settings(context).fixedSunriseLatitude, 0.0)
         assertEquals(-122.123456789, Settings(context).fixedSunriseLongitude, 0.0)
+    }
+
+    @Test fun `joystick button bindings survive backup and restore and reset`() {
+        val bindings = mapOf(
+            KeyEvent.KEYCODE_MEDIA_NEXT to BikeJoystickBinding(
+                short = BikeJoystickAction.OpenTab(BikeJoystickTab.DASHBOARD),
+                long = BikeJoystickAction.ToggleTheme,
+            ),
+            KeyEvent.KEYCODE_HEADSETHOOK to BikeJoystickBinding(
+                short = BikeJoystickAction.ReconnectObd,
+                long = BikeJoystickAction.Default,
+            ),
+        )
+        val settings = Settings(context)
+        settings.bikeJoystickBindings = bindings
+        val backup = SettingsBackupManager.exportFromContext(context)
+        prefs.edit().clear().commit()
+
+        val restored = SettingsBackupManager.importFromJson(context, backup, applyTheme = false)
+        assertEquals(bindings, settings.bikeJoystickBindings)
+        assertTrue(Settings.KEY_BIKE_JOYSTICK_BINDINGS in restored.changedKeys)
+        assertFalse(SettingsBackupManager.requiresProjectionRestart(restored.changedKeys))
+
+        val reset = SettingsBackupManager.resetFromContext(context, applyTheme = false)
+        assertTrue(Settings.KEY_BIKE_JOYSTICK_BINDINGS in reset.changedKeys)
+        assertTrue(settings.bikeJoystickBindings.isEmpty())
     }
 
     @Test fun `a restore to Wi-Fi only clears the USB mirror`() {

@@ -43,7 +43,7 @@ object SettingsFilterPolicy {
         "autoConnectSettings", "raiseProjectionDuringCall", "showOverLockScreen",
         "nightOverlayWhileLocked", "lockedGestures", "allowExternalConfiguration",
         // Input (mediaKeyRouting is shared with CarPlay HID)
-        "keymap", "enableRotary", "volumeKeysToPhone",
+        "keymap", "joystickButtons", "enableRotary", "volumeKeysToPhone",
         // Theming (hideExitButton is shared with CarPlay's OEM icon)
         "loadingScreen", "hideClock", "hidePhoneSignal", "hideBatteryLevel",
     )

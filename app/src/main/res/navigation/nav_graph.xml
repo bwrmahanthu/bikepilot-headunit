@@ -50,6 +50,13 @@
             app:popEnterAnim="@anim/slide_in_left"
             app:popExitAnim="@anim/slide_out_right" />
         <action
+            android:id="@+id/action_settingsFragment_to_joystickButtonsFragment"
+            app:destination="@id/joystickButtonsFragment"
+            app:enterAnim="@anim/slide_in_right"
+            app:exitAnim="@anim/slide_out_left"
+            app:popEnterAnim="@anim/slide_in_left"
+            app:popExitAnim="@anim/slide_out_right" />
+        <action
             android:id="@+id/action_settingsFragment_to_aboutFragment"
             app:destination="@id/aboutFragment"
             app:enterAnim="@anim/slide_in_right"
@@ -186,6 +193,32 @@
         <action
             android:id="@+id/action_gesturesFragment_to_actionPickerFragment"
             app:destination="@id/actionPickerFragment"
+            app:enterAnim="@anim/slide_in_right"
+            app:exitAnim="@anim/slide_out_left"
+            app:popEnterAnim="@anim/slide_in_left"
+            app:popExitAnim="@anim/slide_out_right" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/joystickButtonsFragment"
+        android:name="com.andrerinas.openheadunit.main.JoystickButtonsFragment"
+        android:label="@string/joystick_buttons_title">
+        <action
+            android:id="@+id/action_joystickButtonsFragment_to_joystickActionPickerFragment"
+            app:destination="@id/joystickActionPickerFragment"
+            app:enterAnim="@anim/slide_in_right"
+            app:exitAnim="@anim/slide_out_left"
+            app:popEnterAnim="@anim/slide_in_left"
+            app:popExitAnim="@anim/slide_out_right" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/joystickActionPickerFragment"
+        android:name="com.andrerinas.openheadunit.main.JoystickActionPickerFragment"
+        android:label="@string/action_picker_title">
+        <action
+            android:id="@+id/action_joystickActionPickerFragment_to_appDrawerFragment"
+            app:destination="@id/appDrawerFragment"
             app:enterAnim="@anim/slide_in_right"
             app:exitAnim="@anim/slide_out_left"
             app:popEnterAnim="@anim/slide_in_left"
